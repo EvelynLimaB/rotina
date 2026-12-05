@@ -1,5 +1,8 @@
 # Rotina — integração para Home Assistant
 
+![Validate](https://github.com/EvelynLimaB/rotina/actions/workflows/validate.yml/badge.svg)
+![Tests](https://github.com/EvelynLimaB/rotina/actions/workflows/tests.yml/badge.svg)
+
 Cria as entidades de **uma pessoa** a partir de uma config entry. O slug vira
 prefixo dos `entity_id`: `number.<slug>_agua_hoje`, `datetime.<slug>_ultima_agua`,
 `text.<slug>_estudo_area_ativa`, `select.<slug>_estudo_area`,
