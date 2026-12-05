@@ -25,17 +25,18 @@ DATETIMES = {
     "ultima_agua": "ultima agua",
     "ultimo_aviso_agua": "ultimo aviso de agua",
     "agua_dia": "dia do registro de agua",
-    "inicio_dia": "inicio do dia logico",
     "ultima_escovada": "ultima escovada",
     "semana_ref": "semana de referencia",
     "ultima_corrente_dia": "ultimo dia da corrente",
     "ultimo_banho": "ultimo banho",
     "ultimo_cabelo": "ultimo cabelo",
-    "hora_banho": "horario do banho",
     "banho_inicio": "inicio do banho",
     "estudo_inicio": "inicio da sessao de estudo",
     "estudo_semana_ref": "semana de referencia do estudo",
 }
+
+# inicio_dia e hora_banho continuam como input_datetime no YAML:
+# o gatilho `time` do HA nao aceita entidade datetime.
 
 AREA_NUMBERS = {
     "semana": {"name": "sessoes na semana", "min": 0, "max": 999, "unit": None, "initial": 0},

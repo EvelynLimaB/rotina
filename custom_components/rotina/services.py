@@ -61,11 +61,15 @@ async def _set_txt(d: dict, key: str, valor: str) -> None:
         await ent.async_set_value(valor)
 
 
-def _hora(d: dict, key: str, padrao: tuple[int, int]) -> tuple[int, int]:
-    valor = _dt(d, key)
-    if valor is None:
-        return padrao
-    return valor.hour, valor.minute
+def _hora(hass: HomeAssistant, slug: str, key: str, padrao: tuple[int, int]) -> tuple[int, int]:
+    estado = hass.states.get(f"input_datetime.{slug}_{key}")
+    if estado and estado.state not in ("unknown", "unavailable", "none", ""):
+        partes = estado.state.split(":")
+        try:
+            return int(partes[0]), int(partes[1])
+        except (ValueError, IndexError):
+            pass
+    return padrao
 
 
 def _dia_logico(agora: datetime, corte_hora: int, corte_min: int):
@@ -157,7 +161,7 @@ async def _agua_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
     d = _dados(hass, call.data["pessoa"])
     copo = call.data.get("ml") or _num(d, "agua_copo") or 210
     agora = dt_util.now()
-    h, m = _hora(d, "inicio_dia", (4, 0))
+    h, m = _hora(hass, call.data["pessoa"], "inicio_dia", (4, 0))
     dia, _ = _dia_logico(agora, h, m)
 
     anterior = _dt(d, "agua_dia")
@@ -181,7 +185,7 @@ async def _agua_desfazer(hass: HomeAssistant, call: ServiceCall) -> None:
 async def _dente_escovar(hass: HomeAssistant, call: ServiceCall) -> None:
     d = _dados(hass, call.data["pessoa"])
     agora = dt_util.now()
-    h, m = _hora(d, "inicio_dia", (4, 0))
+    h, m = _hora(hass, call.data["pessoa"], "inicio_dia", (4, 0))
     dia, corte = _dia_logico(agora, h, m)
 
     ultima = _dt(d, "ultima_escovada")

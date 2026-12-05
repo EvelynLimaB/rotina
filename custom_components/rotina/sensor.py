@@ -15,6 +15,7 @@ from .services import _areas, _dt, _num
 SENSORES = {
     "agua_hoje": "agua hoje (L)",
     "meta_agua_hoje": "meta de agua hoje (L)",
+    "dente_hoje": "escovadas hoje",
     "corrente_dente": "corrente de escovacao",
     "recorde_dente": "recorde de escovacao",
     "folgas_usadas_semana": "folgas usadas na semana",
@@ -40,6 +41,7 @@ class RotinaSensor(SensorEntity):
         self.chave = key
         self._entry_id = entry.entry_id
         slug = entry.data["slug"]
+        self._slug = slug
         self._attr_unique_id = f"{slug}_{key}"
         self._attr_name = key.replace("_", " ")
         self._attr_device_info = DeviceInfo(
@@ -67,6 +69,10 @@ class RotinaSensor(SensorEntity):
             self._attr_icon = "mdi:fire"
         elif self.chave == "folgas_usadas_semana":
             self._attr_icon = "mdi:shield-outline"
+        elif self.chave == "dente_hoje":
+            self._attr_native_unit_of_measurement = "x"
+            self._attr_icon = "mdi:toothbrush"
+            self._attr_state_class = SensorStateClass.TOTAL_INCREASING
         elif self.chave in ("estudo_total", "estudo_semana"):
             self._attr_native_unit_of_measurement = "sessoes"
             self._attr_icon = "mdi:sigma"
@@ -97,6 +103,8 @@ class RotinaSensor(SensorEntity):
                 temperatura = -999
             extra = 0 if temperatura < -900 or temperatura <= 26 else min((temperatura - 26) * 50, 400)
             self._attr_native_value = round((base + extra) / 1000, 2)
+        elif chave == "dente_hoje":
+            self._attr_native_value = int(_num(d, "dente_hoje"))
         elif chave == "corrente_dente":
             self._attr_native_value = self._corrente(d)
         elif chave == "recorde_dente":
@@ -113,14 +121,16 @@ class RotinaSensor(SensorEntity):
             self._attr_native_value = self._relatorio(d)
 
     def _corrente(self, d: dict) -> int:
-        inicio = _dt(d, "inicio_dia")
+        estado = self.hass.states.get(f"input_datetime.{self._slug}_inicio_dia")
+        hora, minuto = 4, 0
+        if estado and estado.state not in ("unknown", "unavailable", "none", ""):
+            try:
+                partes = estado.state.split(":")
+                hora, minuto = int(partes[0]), int(partes[1])
+            except (ValueError, IndexError):
+                pass
         agora = dt_util.now()
-        corte = agora.replace(
-            hour=inicio.hour if inicio else 4,
-            minute=inicio.minute if inicio else 0,
-            second=0,
-            microsecond=0,
-        )
+        corte = agora.replace(hour=hora, minute=minuto, second=0, microsecond=0)
         hoje = (agora - timedelta(days=1)).date() if agora < corte else agora.date()
         ultimo = _dt(d, "ultima_corrente_dia")
         if ultimo is None:
@@ -138,8 +148,10 @@ class RotinaSensor(SensorEntity):
         ultima = None
         nome = "-"
         for a in areas:
+            if _num(d, f"estudo_area_{a}_total") <= 0:
+                continue
             valor = _dt(d, f"estudo_area_{a}_ultima")
-            if valor is not None and (ultima is None or valor > ultima):
+            if valor is not None and valor.year > 2000 and (ultima is None or valor > ultima):
                 ultima = valor
                 nome = a
         if ultima is None:
