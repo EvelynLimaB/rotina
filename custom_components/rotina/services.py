@@ -12,6 +12,14 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .logic import (
+    areas_de_chaves,
+    decidir_corrente,
+    dia_logico,
+    minutos_entre,
+    minutos_sessao,
+    novo_agua,
+)
 
 BASE_SCHEMA = vol.Schema({vol.Required("pessoa"): str})
 ML_SCHEMA = BASE_SCHEMA.extend({vol.Optional("ml"): vol.Coerce(int)})
@@ -73,8 +81,7 @@ def _hora(hass: HomeAssistant, slug: str, key: str, padrao: tuple[int, int]) -> 
 
 
 def _dia_logico(agora: datetime, corte_hora: int, corte_min: int):
-    corte = agora.replace(hour=corte_hora, minute=corte_min, second=0, microsecond=0)
-    return (agora - timedelta(days=1)).date() if agora < corte else agora.date(), corte
+    return dia_logico(agora, corte_hora, corte_min)
 
 
 # ---------------------------------------------------------------- calendario
@@ -166,7 +173,7 @@ async def _agua_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
 
     anterior = _dt(d, "agua_dia")
     atual = _num(d, "agua_hoje")
-    novo = copo if (anterior is None or anterior.date() != dia) else atual + copo
+    novo = novo_agua(copo, atual, anterior.date() if anterior else None, dia)
 
     await _set_num(d, "agua_hoje", novo)
     await _set_dt(d, "agua_dia", datetime.combine(dia, time.min, tzinfo=agora.tzinfo))
@@ -218,11 +225,11 @@ async def _dente_escovar(hass: HomeAssistant, call: ServiceCall) -> None:
         return
 
     lacuna = (dia - ultimo_dia.date()).days - 1
-    nova_corrente = 1 if (lacuna > 0 and lacuna > (1 - usadas)) else corrente + 1
-    nova_folgas = usadas + lacuna if (lacuna > 0 and lacuna <= (1 - usadas)) else usadas
-    novo_recorde = max(recorde, corrente, nova_corrente)
+    nova_corrente, nova_folgas, novo_recorde, quebrou = decidir_corrente(
+        int(corrente), int(recorde), int(usadas), lacuna
+    )
 
-    if lacuna > 0 and lacuna > (1 - usadas):
+    if quebrou:
         await _set_num(d, "ultima_recuperacao", lacuna)
 
     await _set_num(d, "folgas_usadas", nova_folgas)
@@ -259,7 +266,7 @@ async def _banho_encerrar(hass: HomeAssistant, call: ServiceCall) -> None:
         return
 
     agora = dt_util.now()
-    minutos = max(round((agora - inicio).total_seconds() / 60), 1)
+    minutos = max(minutos_entre(inicio, agora), 1)
 
     if minutos > 180:
         await _set_dt(d, "banho_inicio", datetime(1970, 1, 1, tzinfo=timezone.utc))
@@ -306,7 +313,7 @@ async def _cabelo_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
 # ---------------------------------------------------------------- estudo
 
 def _areas(d: dict) -> list[str]:
-    return [k[len("estudo_area_") : -len("_semana")] for k in d["entities"] if k.startswith("estudo_area_") and k.endswith("_semana")]
+    return areas_de_chaves(d["entities"].keys())
 
 
 async def _estudo_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
@@ -352,9 +359,7 @@ async def _estudo_encerrar(hass: HomeAssistant, call: ServiceCall) -> None:
     if not ativa or inicio is None:
         return
 
-    minutos = int(round((dt_util.now() - inicio).total_seconds() / 60))
-    if minutos < 0 or minutos > 600:
-        minutos = 0
+    minutos = minutos_sessao(inicio, dt_util.now())
 
     if minutos > 0:
         await _set_num(d, f"estudo_area_{ativa}_minutos", _num(d, f"estudo_area_{ativa}_minutos") + minutos)
