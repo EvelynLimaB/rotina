@@ -1,0 +1,18 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Novo perfil de rotina",
+        "description": "Cria as entidades de uma pessoa. O slug vira prefixo dos entity_ids.",
+        "data": {
+          "slug": "Slug (ex: ellie)",
+          "nome": "Nome",
+          "areas": "Areas de estudo, separadas por virgula"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Ja existe um perfil com esse slug."
+    }
+  }
+}
