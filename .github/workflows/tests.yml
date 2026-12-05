@@ -15,6 +15,7 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
+          cache-dependency-path: requirements_test.txt
       - name: Instala dependencias de teste
         run: pip install -r requirements_test.txt
       - name: Roda a suite
