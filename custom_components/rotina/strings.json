@@ -14,5 +14,16 @@
     "abort": {
       "already_configured": "Ja existe um perfil com esse slug."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Editar perfil",
+        "description": "Areas separadas por virgula. Remover uma area apaga os contadores dela.",
+        "data": {
+          "areas": "Areas de estudo"
+        }
+      }
+    }
   }
 }

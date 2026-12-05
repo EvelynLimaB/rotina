@@ -16,6 +16,8 @@ prefixo dos `entity_id`: `number.<slug>_agua_hoje`, `datetime.<slug>_ultima_agua
   - `rotina.banho_iniciar` / `rotina.banho_encerrar` / `rotina.banho_registrar`
   - `rotina.cabelo_registrar`
   - `rotina.estudo_registrar` / `rotina.estudo_encerrar`
+- options flow: editar as áreas (adicionar cria entidades, remover apaga do
+  registry) sem recriar a entry;
 - sensores derivados: litros, meta com calor, corrente, recorde, folgas,
   recuperação, totais de estudo e relatório;
 - escrita no Radicale em `<slug>/realizado`, com falha silenciosa
@@ -23,9 +25,7 @@ prefixo dos `entity_id`: `number.<slug>_agua_hoje`, `datetime.<slug>_ultima_agua
 
 ## O que falta
 
-- options flow (editar áreas/nome sem recriar);
-- testes automatizados e empacotamento HACS (`hacs.json`, release, validação);
-- migração dos perfis que hoje vivem em YAML (`input_*` + `packages/`).
+- testes automatizados e empacotamento HACS (`hacs.json`, release, validação).
 
 ## Instalação manual (desenvolvimento)
 
