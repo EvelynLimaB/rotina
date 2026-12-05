@@ -1,0 +1,100 @@
+agua_registrar:
+  name: Registrar agua
+  description: Soma um copo ao contador da pessoa.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+    ml:
+      required: false
+      selector:
+        number:
+          min: 50
+          max: 1000
+          unit_of_measurement: ml
+
+agua_desfazer:
+  name: Desfazer copo de agua
+  description: Subtrai um copo do contador da pessoa.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+
+dente_escovar:
+  name: Registrar escovacao
+  description: Conta uma escovacao e atualiza a corrente.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+
+dente_desfazer:
+  name: Desfazer escovacao
+  description: Subtrai uma escovacao do contador do dia.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+
+banho_iniciar:
+  name: Iniciar banho
+  description: Marca o inicio do banho para medir a duracao.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+
+banho_encerrar:
+  name: Encerrar banho
+  description: Mede a duracao, grava no calendario e fecha o banho.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+
+banho_registrar:
+  name: Registrar banho agora
+  description: Registra um banho sem medir duracao.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+
+cabelo_registrar:
+  name: Registrar lavagem do cabelo
+  description: Marca a lavagem e reescreve o banho recente como banho com cabelo.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+
+estudo_registrar:
+  name: Comecar estudo
+  description: Abre uma sessao de estudo na area indicada.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+    area:
+      required: false
+      selector:
+        text:
+
+estudo_encerrar:
+  name: Terminar estudo
+  description: Fecha a sessao aberta, soma os minutos e grava no calendario.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
