@@ -25,7 +25,10 @@ prefixo dos `entity_id`: `number.<slug>_agua_hoje`, `datetime.<slug>_ultima_agua
 
 ## O que falta
 
-- testes automatizados e empacotamento HACS (`hacs.json`, release, validação).
+- testes de integração com HA (`pytest-homeassistant-custom-component`) — a
+  lógica pura já tem 26 testes;
+- empacotamento HACS: publicado em https://github.com/EvelynLimaB/rotina
+  (validação HACS + hassfest verde).
 
 ## Instalação manual (desenvolvimento)
 
@@ -37,6 +40,33 @@ Configurações -> Dispositivos e serviços -> Adicionar integração -> Rotina
 
 Para outra casa, siga [INSTALAR.md](INSTALAR.md) — HACS + dashboard, sem YAML
 de lógica.
+
+## Leitor do ledger (`analysis/ledger.py`)
+
+Lê `<slug>/realizado` no CalDAV (ou uma pasta de `.ics`) e resume por semana
+ISO: sessões e minutos por domínio, série de estudo e percentis p50/p60/p90.
+
+```bash
+python3 analysis/ledger.py --base http://100.81.206.22:5232 --user eve \
+  --password-file /config/.radicale_pass --slug eve --slug ellie --semanas 8
+
+python3 analysis/ledger.py --dir ./ics --json
+```
+
+**Por que a janela inclui semanas vazias:** percentil calculado só sobre
+semanas que tiveram evento exagera a mediana — o mês em que você não estudou
+desaparece da conta. `--semanas N` monta a série completa, com zero nas
+semanas sem registro, e separa `semanas_com_estudo`.
+
+## Testes
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+26 testes: lógica pura (dia lógico, água, minutos, corrente com folga, áreas)
+e leitura do iCalendar (eventos, linha continuada, agrupamento por semana,
+janela com semana vazia).
 
 O `custom_components` do `/config` está fora do git do HA; o código-fonte vive
 neste repositório e é copiado por `scp`.
