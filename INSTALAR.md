@@ -46,8 +46,33 @@ Banho e estudo tentam gravar em `<slug>/realizado` no Radicale, usando
 `/config/radicale.conf` e `/config/.radicale_pass`. Sem esse arquivo, a
 gravação falha em silêncio e a rotina continua funcionando.
 
-## 4. Lembretes (opcional, não incluído)
+## 4. Lembretes (opcional, mas recomendado)
 
-A integração **não** cria automações. Lembretes de água, banho e cabelo são
-automações da casa, com o serviço de notificação do aparelho. Podem ser
-adicionados depois, sem tocar na integração.
+O kit traz dois arquivos em [`kit/`](kit/):
+
+| Arquivo | O que é |
+|---|---|
+| `helpers.yaml` | dois `input_datetime` que a integração **não** cria: `inicio_dia` (fronteira do dia lógico) e `hora_banho` (horário do lembrete) |
+| `avisos.yaml` | lembretes de água, banho e cabelo + o tratador dos botões da notificação |
+
+Passos:
+
+1. Instale o add-on **File Editor** (ou Samba).
+2. Crie a pasta `packages/` dentro do `/config`.
+3. Copie os dois arquivos para lá e **substitua**:
+   - `<slug>` pelo seu slug (ex: `maria`)
+   - `<dispositivo>` pelo serviço de notificação (ex: `mobile_app_maria`)
+4. No `configuration.yaml`, adicione:
+
+```yaml
+homeassistant:
+  packages: !include_dir_named packages
+```
+
+5. Reinicie o Home Assistant.
+6. Ajuste o horário do banho em `input_datetime.<slug>_hora_banho` (padrão 21:00).
+   A janela dos lembretes de água é 08h–22h e está no próprio `avisos.yaml`.
+
+O serviço de notificação aparece em **Configurações → Dispositivos e serviços →
+Aplicativo móvel → entidade `notify.*`**. Sem o app instalado no celular, não há
+para onde notificar.

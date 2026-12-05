@@ -42,7 +42,7 @@ Configurações -> Dispositivos e serviços -> Adicionar integração -> Rotina
 ```
 
 Para outra casa, siga [INSTALAR.md](INSTALAR.md) — HACS + dashboard, sem YAML
-de lógica.
+de lógica. Lembretes opcionais em [`kit/`](kit/).
 
 ## Leitor do ledger (`analysis/ledger.py`)
 

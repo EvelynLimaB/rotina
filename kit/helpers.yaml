@@ -1,0 +1,17 @@
+# Helpers do kit — substitua <slug> pelo slug escolhido na integracao.
+# Estes dois horarios NAO vem da integracao:
+#   - inicio_dia: fronteira do dia logico usada pelos servicos (padrao 04:00)
+#   - hora_banho: horario do lembrete de banho/cabelo
+# O gatilho `time` do HA nao aceita entidade `datetime`, por isso ficam aqui.
+
+input_datetime:
+  <slug>_inicio_dia:
+    name: "<slug> - inicio do dia logico"
+    has_date: false
+    has_time: true
+    initial: "04:00:00"
+  <slug>_hora_banho:
+    name: "<slug> - horario do banho"
+    has_date: false
+    has_time: true
+    initial: "21:00:00"
