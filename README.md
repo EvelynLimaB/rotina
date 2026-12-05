@@ -74,5 +74,11 @@ pytest -q                                  # suite completa (35)
 
 O CI roda os 35 em cada push (`.github/workflows/tests.yml`).
 
+**Lacuna conhecida:** o harness `pytest-homeassistant-custom-component` está pinado
+em `0.13.357`, que corresponde ao HA **2026.8.3** — a última release do pacote.
+A instância de produção roda **2026.12.0** e é validada por smoke test manual
+(serviços, água, banho, estudo, dashboard). Quando o pacote publicar um pin para
+2026.12.x, atualizamos `requirements_test.txt` e rodamos a suíte de novo.
+
 O `custom_components` do `/config` está fora do git do HA; o código-fonte vive
 neste repositório e é copiado por `scp`.
