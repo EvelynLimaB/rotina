@@ -16,21 +16,21 @@ from .const import DATETIMES, DOMAIN
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    entidades = [
-        RotinaDateTime(entry, key, nome) for key, nome in DATETIMES.items()
-    ]
-    for area in entry.data["areas"]:
-        entidades.append(
-            RotinaDateTime(entry, f"estudo_area_{area}_ultima", f"{area} ultima sessao")
-        )
+    dados = hass.data[DOMAIN]["entries"][entry.entry_id]
+    entidades = [RotinaDateTime(entry, key) for key in DATETIMES]
+    for area in dados["areas"]:
+        entidades.append(RotinaDateTime(entry, f"estudo_area_{area}_ultima"))
     async_add_entities(entidades)
+    for e in entidades:
+        dados["entities"][e.chave] = e
 
 
 class RotinaDateTime(DateTimeEntity, RestoreEntity):
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, entry: ConfigEntry, key: str, nome: str) -> None:
+    def __init__(self, entry: ConfigEntry, key: str) -> None:
+        self.chave = key
         slug = entry.data["slug"]
         self._attr_unique_id = f"{slug}_{key}"
         self._attr_name = key.replace("_", " ")

@@ -13,7 +13,10 @@ from .const import DOMAIN
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    async_add_entities([RotinaSelect(entry)])
+    dados = hass.data[DOMAIN]["entries"][entry.entry_id]
+    entidade = RotinaSelect(entry, dados["areas"])
+    async_add_entities([entidade])
+    dados["entities"]["estudo_area_select"] = entidade
 
 
 class RotinaSelect(SelectEntity, RestoreEntity):
@@ -22,11 +25,11 @@ class RotinaSelect(SelectEntity, RestoreEntity):
     _attr_name = "estudo area"
     _attr_icon = "mdi:book-open-variant"
 
-    def __init__(self, entry: ConfigEntry) -> None:
+    def __init__(self, entry: ConfigEntry, areas: list[str]) -> None:
         slug = entry.data["slug"]
         self._attr_unique_id = f"{slug}_estudo_area"
-        self._attr_options = entry.data["areas"]
-        self._attr_current_option = entry.data["areas"][0]
+        self._attr_options = list(areas)
+        self._attr_current_option = areas[0] if areas else None
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, slug)},
             name=entry.data["nome"],

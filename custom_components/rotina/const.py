@@ -1,29 +1,26 @@
 DOMAIN = "rotina"
-PLATFORMS = ["number", "datetime", "text", "select"]
+PLATFORMS = ["number", "datetime", "text", "select", "sensor"]
 
-# key -> (nome, min, max, step, unidade)
 NUMBERS = {
-    "agua_hoje": ("agua hoje", 0, 8000, 1, "ml"),
-    "agua_copo": ("volume do copo", 50, 1000, 10, "ml"),
-    "meta_agua": ("meta de agua", 500, 5000, 100, "ml"),
-    "intervalo_agua": ("intervalo da agua", 30, 180, 15, "min"),
-    "dente_hoje": ("escovadas hoje", 0, 10, 1, None),
-    "corrente_dente": ("corrente de escovacao", 0, 9999, 1, "dias"),
-    "recorde_dente": ("recorde de escovacao", 0, 9999, 1, "dias"),
-    "folgas_usadas": ("folgas usadas", 0, 7, 1, None),
-    "ultima_recuperacao": ("ultima recuperacao", 0, 999, 1, "dias"),
-    "duracao_banho": ("duracao do banho", 1, 180, 1, "min"),
-    "intervalo_cabelo": ("intervalo do cabelo", 1, 14, 1, "dias"),
-    "estudo_minutos_semana": ("minutos de estudo na semana", 0, 99999, 1, "min"),
+    "agua_hoje": {"name": "agua hoje", "min": 0, "max": 8000, "step": 1, "unit": "ml", "initial": 0},
+    "agua_copo": {"name": "volume do copo", "min": 50, "max": 1000, "step": 10, "unit": "ml", "initial": 210},
+    "meta_agua": {"name": "meta de agua", "min": 500, "max": 5000, "step": 100, "unit": "ml", "initial": 2000},
+    "intervalo_agua": {"name": "intervalo da agua", "min": 30, "max": 180, "step": 15, "unit": "min", "initial": 90},
+    "dente_hoje": {"name": "escovadas hoje", "min": 0, "max": 10, "step": 1, "unit": None, "initial": 0},
+    "corrente_dente": {"name": "corrente de escovacao", "min": 0, "max": 9999, "step": 1, "unit": "dias", "initial": 0},
+    "recorde_dente": {"name": "recorde de escovacao", "min": 0, "max": 9999, "step": 1, "unit": "dias", "initial": 0},
+    "folgas_usadas": {"name": "folgas usadas", "min": 0, "max": 7, "step": 1, "unit": None, "initial": 0},
+    "ultima_recuperacao": {"name": "ultima recuperacao", "min": 0, "max": 999, "step": 1, "unit": "dias", "initial": 0},
+    "duracao_banho": {"name": "duracao do banho", "min": 1, "max": 180, "step": 1, "unit": "min", "initial": 25},
+    "intervalo_cabelo": {"name": "intervalo do cabelo", "min": 1, "max": 14, "step": 1, "unit": "dias", "initial": 2},
+    "estudo_minutos_semana": {"name": "minutos de estudo na semana", "min": 0, "max": 99999, "step": 1, "unit": "min", "initial": 0},
 }
 
-# entidades de texto: key -> nome
 TEXTS = {
     "ultimo_evento_banho": "ultimo evento de banho",
     "estudo_area_ativa": "area de estudo ativa",
 }
 
-# entidades de data/hora: key -> nome
 DATETIMES = {
     "ultima_agua": "ultima agua",
     "ultimo_aviso_agua": "ultimo aviso de agua",
@@ -40,10 +37,12 @@ DATETIMES = {
     "estudo_semana_ref": "semana de referencia do estudo",
 }
 
-# por area de estudo: sufixo -> (nome, min, max, unidade)
 AREA_NUMBERS = {
-    "semana": ("sessoes na semana", 0, 999, None),
-    "anterior": ("sessoes na semana anterior", 0, 999, None),
-    "total": ("sessoes acumuladas", 0, 99999, None),
-    "minutos": ("minutos acumulados", 0, 999999, "min"),
+    "semana": {"name": "sessoes na semana", "min": 0, "max": 999, "unit": None, "initial": 0},
+    "anterior": {"name": "sessoes na semana anterior", "min": 0, "max": 999, "unit": None, "initial": 0},
+    "total": {"name": "sessoes acumuladas", "min": 0, "max": 99999, "unit": None, "initial": 0},
+    "minutos": {"name": "minutos acumulados", "min": 0, "max": 999999, "unit": "min", "initial": 0},
 }
+
+# valores iniciais de data/hora usados quando a entidade nunca foi preenchida
+DEFAULTS_TIME = {"inicio_dia": "04:00:00", "hora_banho": "21:00:00"}

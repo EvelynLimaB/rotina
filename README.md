@@ -2,25 +2,30 @@
 
 Cria as entidades de **uma pessoa** a partir de uma config entry. O slug vira
 prefixo dos `entity_id`: `number.<slug>_agua_hoje`, `datetime.<slug>_ultima_agua`,
-`text.<slug>_estudo_area_ativa`, `select.<slug>_estudo_area`.
+`text.<slug>_estudo_area_ativa`, `select.<slug>_estudo_area`,
+`sensor.<slug>_estudo_relatorio`.
 
-## Estado
+## O que já funciona
 
-MVP funcional. Plataformas: `number`, `datetime`, `text`, `select`.
-
-Já faz:
-
-- um perfil = uma config entry;
+- um perfil = uma config entry (slug, nome, áreas de estudo);
 - entidades criadas em runtime, sem YAML e sem restart;
-- áreas de estudo configuráveis na entry (`livre,rust`);
-- remover a entry remove as entidades.
+- restauração de estado após restart (`RestoreEntity`);
+- serviços de domínio:
+  - `rotina.agua_registrar` / `rotina.agua_desfazer`
+  - `rotina.dente_escovar` / `rotina.dente_desfazer`
+  - `rotina.banho_iniciar` / `rotina.banho_encerrar` / `rotina.banho_registrar`
+  - `rotina.cabelo_registrar`
+  - `rotina.estudo_registrar` / `rotina.estudo_encerrar`
+- sensores derivados: litros, meta com calor, corrente, recorde, folgas,
+  recuperação, totais de estudo e relatório;
+- escrita no Radicale em `<slug>/realizado`, com falha silenciosa
+  (calendário fora do ar não derruba a rotina).
 
-Ainda não faz:
+## O que falta
 
-- sensores derivados (litros, meta com calor, relatório, corrente);
-- ações de domínio (registrar água, iniciar/encerrar banho, sessão de estudo);
 - options flow (editar áreas/nome sem recriar);
-- testes e empacotamento HACS.
+- testes automatizados e empacotamento HACS (`hacs.json`, release, validação);
+- migração dos perfis que hoje vivem em YAML (`input_*` + `packages/`).
 
 ## Instalação manual (desenvolvimento)
 

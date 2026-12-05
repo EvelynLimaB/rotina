@@ -13,9 +13,11 @@ from .const import DOMAIN, TEXTS
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    async_add_entities(
-        RotinaText(entry, key, nome) for key, nome in TEXTS.items()
-    )
+    dados = hass.data[DOMAIN]["entries"][entry.entry_id]
+    entidades = [RotinaText(entry, key) for key in TEXTS]
+    async_add_entities(entidades)
+    for e in entidades:
+        dados["entities"][e.chave] = e
 
 
 class RotinaText(TextEntity, RestoreEntity):
@@ -24,7 +26,8 @@ class RotinaText(TextEntity, RestoreEntity):
     _attr_native_min = 0
     _attr_native_max = 255
 
-    def __init__(self, entry: ConfigEntry, key: str, nome: str) -> None:
+    def __init__(self, entry: ConfigEntry, key: str) -> None:
+        self.chave = key
         slug = entry.data["slug"]
         self._attr_unique_id = f"{slug}_{key}"
         self._attr_name = key.replace("_", " ")

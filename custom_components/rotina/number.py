@@ -13,26 +13,21 @@ from .const import AREA_NUMBERS, DOMAIN, NUMBERS
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
+    dados = hass.data[DOMAIN]["entries"][entry.entry_id]
     entidades: list[RotinaNumber] = []
 
-    for key, (nome, minimo, maximo, passo, unidade) in NUMBERS.items():
-        entidades.append(RotinaNumber(entry, key, nome, minimo, maximo, passo, unidade))
+    for key, spec in NUMBERS.items():
+        entidades.append(RotinaNumber(entry, key, spec))
 
-    for area in entry.data["areas"]:
-        for sufixo, (nome, minimo, maximo, unidade) in AREA_NUMBERS.items():
+    for area in dados["areas"]:
+        for sufixo, spec in AREA_NUMBERS.items():
             entidades.append(
-                RotinaNumber(
-                    entry,
-                    f"estudo_area_{area}_{sufixo}",
-                    f"{area} {nome}",
-                    minimo,
-                    maximo,
-                    1,
-                    unidade,
-                )
+                RotinaNumber(entry, f"estudo_area_{area}_{sufixo}", spec)
             )
 
     async_add_entities(entidades)
+    for e in entidades:
+        dados["entities"][e.chave] = e
 
 
 class RotinaNumber(NumberEntity, RestoreEntity):
@@ -40,15 +35,16 @@ class RotinaNumber(NumberEntity, RestoreEntity):
     _attr_should_poll = False
     _attr_mode = NumberMode.BOX
 
-    def __init__(self, entry: ConfigEntry, key: str, nome: str, minimo, maximo, passo, unidade) -> None:
+    def __init__(self, entry: ConfigEntry, key: str, spec: dict) -> None:
+        self.chave = key
         slug = entry.data["slug"]
         self._attr_unique_id = f"{slug}_{key}"
         self._attr_name = key.replace("_", " ")
-        self._attr_native_min_value = minimo
-        self._attr_native_max_value = maximo
-        self._attr_native_step = passo
-        self._attr_native_unit_of_measurement = unidade
-        self._attr_native_value = 0
+        self._attr_native_min_value = spec["min"]
+        self._attr_native_max_value = spec["max"]
+        self._attr_native_step = spec.get("step", 1)
+        self._attr_native_unit_of_measurement = spec.get("unit")
+        self._attr_native_value = spec.get("initial", 0)
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, slug)},
             name=entry.data["nome"],

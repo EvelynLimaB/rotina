@@ -1,0 +1,153 @@
+from __future__ import annotations
+
+from datetime import timedelta
+
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN
+from .services import _areas, _dt, _num
+
+SENSORES = {
+    "agua_hoje": "agua hoje (L)",
+    "meta_agua_hoje": "meta de agua hoje (L)",
+    "corrente_dente": "corrente de escovacao",
+    "recorde_dente": "recorde de escovacao",
+    "folgas_usadas_semana": "folgas usadas na semana",
+    "recuperacao_dente": "ultima recuperacao",
+    "estudo_total": "estudo acumulado",
+    "estudo_semana": "estudo nesta semana",
+    "estudo_minutos": "minutos de estudo",
+    "estudo_relatorio": "relatorio de estudo",
+}
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    async_add_entities(RotinaSensor(entry, key) for key in SENSORES)
+
+
+class RotinaSensor(SensorEntity):
+    _attr_has_entity_name = True
+    _attr_should_poll = True
+
+    def __init__(self, entry: ConfigEntry, key: str) -> None:
+        self.chave = key
+        self._entry_id = entry.entry_id
+        slug = entry.data["slug"]
+        self._attr_unique_id = f"{slug}_{key}"
+        self._attr_name = key.replace("_", " ")
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, slug)},
+            name=entry.data["nome"],
+            manufacturer="Rotina",
+            model="perfil",
+        )
+        self._attr_native_value = None
+
+    @property
+    def _d(self) -> dict:
+        return self.hass.data[DOMAIN]["entries"][self._entry_id]
+
+    def _aplicar_meta(self) -> None:
+        if self.chave in ("agua_hoje",):
+            self._attr_native_unit_of_measurement = "L"
+            self._attr_icon = "mdi:cup-water"
+            self._attr_state_class = SensorStateClass.TOTAL_INCREASING
+        elif self.chave == "meta_agua_hoje":
+            self._attr_native_unit_of_measurement = "L"
+            self._attr_icon = "mdi:cup-water"
+        elif self.chave in ("corrente_dente", "recorde_dente", "recuperacao_dente"):
+            self._attr_native_unit_of_measurement = "dias"
+            self._attr_icon = "mdi:fire"
+        elif self.chave == "folgas_usadas_semana":
+            self._attr_icon = "mdi:shield-outline"
+        elif self.chave in ("estudo_total", "estudo_semana"):
+            self._attr_native_unit_of_measurement = "sessoes"
+            self._attr_icon = "mdi:sigma"
+            if self.chave == "estudo_total":
+                self._attr_state_class = SensorStateClass.TOTAL_INCREASING
+        elif self.chave == "estudo_minutos":
+            self._attr_native_unit_of_measurement = "min"
+            self._attr_icon = "mdi:timer-outline"
+        elif self.chave == "estudo_relatorio":
+            self._attr_icon = "mdi:text-box-outline"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._aplicar_meta()
+
+    async def async_update(self) -> None:
+        d = self._d
+        chave = self.chave
+
+        if chave == "agua_hoje":
+            self._attr_native_value = round(_num(d, "agua_hoje") / 1000, 2)
+        elif chave == "meta_agua_hoje":
+            base = _num(d, "meta_agua") or 2000
+            estado = self.hass.states.get("sensor.temperatura_maxima_hoje")
+            try:
+                temperatura = float(estado.state) if estado else -999
+            except (TypeError, ValueError):
+                temperatura = -999
+            extra = 0 if temperatura < -900 or temperatura <= 26 else min((temperatura - 26) * 50, 400)
+            self._attr_native_value = round((base + extra) / 1000, 2)
+        elif chave == "corrente_dente":
+            self._attr_native_value = self._corrente(d)
+        elif chave == "recorde_dente":
+            self._attr_native_value = int(_num(d, "recorde_dente"))
+        elif chave == "folgas_usadas_semana":
+            self._attr_native_value = int(_num(d, "folgas_usadas"))
+        elif chave == "recuperacao_dente":
+            self._attr_native_value = int(_num(d, "ultima_recuperacao"))
+        elif chave in ("estudo_total", "estudo_semana", "estudo_minutos"):
+            sufixo = {"estudo_total": "total", "estudo_semana": "semana", "estudo_minutos": "minutos"}[chave]
+            total = sum(_num(d, f"estudo_area_{a}_{sufixo}") for a in _areas(d))
+            self._attr_native_value = int(total)
+        elif chave == "estudo_relatorio":
+            self._attr_native_value = self._relatorio(d)
+
+    def _corrente(self, d: dict) -> int:
+        inicio = _dt(d, "inicio_dia")
+        agora = dt_util.now()
+        corte = agora.replace(
+            hour=inicio.hour if inicio else 4,
+            minute=inicio.minute if inicio else 0,
+            second=0,
+            microsecond=0,
+        )
+        hoje = (agora - timedelta(days=1)).date() if agora < corte else agora.date()
+        ultimo = _dt(d, "ultima_corrente_dia")
+        if ultimo is None:
+            return 0
+        semana = hoje - timedelta(days=hoje.weekday())
+        ref = _dt(d, "semana_ref")
+        usadas = 0 if (ref is None or ref.date() != semana) else int(_num(d, "folgas_usadas"))
+        lacuna = (hoje - ultimo.date()).days - 1
+        return int(_num(d, "corrente_dente")) if lacuna <= (1 - usadas) else 0
+
+    def _relatorio(self, d: dict) -> str:
+        areas = _areas(d)
+        total = sum(_num(d, f"estudo_area_{a}_total") for a in areas)
+        minutos = sum(_num(d, f"estudo_area_{a}_minutos") for a in areas)
+        ultima = None
+        nome = "-"
+        for a in areas:
+            valor = _dt(d, f"estudo_area_{a}_ultima")
+            if valor is not None and (ultima is None or valor > ultima):
+                ultima = valor
+                nome = a
+        if ultima is None:
+            return "Ainda sem sessoes. O primeiro toque so precisa acontecer - nao precisa ser bom."
+        semana = int(sum(_num(d, f"estudo_area_{a}_semana") for a in areas))
+        plural = "sessao" if total == 1 else "sessoes"
+        return (
+            f"**{int(total)} {plural}** no acumulado - {int(minutos)} min\n"
+            f"Semana: {semana} sessoes\n"
+            f"Ultima: {ultima.strftime('%d/%m %H:%M')} ({nome.capitalize()})"
+        )
