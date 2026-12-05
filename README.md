@@ -35,5 +35,8 @@ reiniciar o HA
 Configurações -> Dispositivos e serviços -> Adicionar integração -> Rotina
 ```
 
+Para outra casa, siga [INSTALAR.md](INSTALAR.md) — HACS + dashboard, sem YAML
+de lógica.
+
 O `custom_components` do `/config` está fora do git do HA; o código-fonte vive
 neste repositório e é copiado por `scp`.

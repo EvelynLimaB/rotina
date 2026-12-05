@@ -1,0 +1,188 @@
+# Dashboard da Rotina — modelo para UMA pessoa.
+#
+# COMO USAR:
+#   1. escolha o slug na integracao (ex: maria)
+#   2. substitua TODAS as ocorrencias de <slug> por esse slug
+#   3. salve como rotina-<slug>.yaml e registre em configuration.yaml:
+#
+#      lovelace:
+#        dashboards:
+#          rotina-<slug>:
+#            mode: yaml
+#            title: Rotina
+#            icon: mdi:water-outline
+#            show_in_sidebar: true
+#            filename: rotina-<slug>.yaml
+#
+# Botoes chamam os servicos da integracao `rotina` (sem YAML de logica).
+# Horarios de banho/lembrete nao aparecem aqui: sao configuracao da casa.
+
+views:
+  - title: Rotina
+    path: rotina
+    icon: mdi:water-outline
+    cards:
+      - type: heading
+        heading: Água
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - type: button
+            name: + 1 copo
+            icon: mdi:cup-water
+            icon_height: 60px
+            tap_action:
+              action: perform-action
+              perform_action: rotina.agua_registrar
+              data:
+                pessoa: "<slug>"
+          - type: button
+            name: Desfazer
+            icon: mdi:undo
+            icon_height: 60px
+            tap_action:
+              action: perform-action
+              perform_action: rotina.agua_desfazer
+              data:
+                pessoa: "<slug>"
+      - type: entities
+        show_header_toggle: false
+        entities:
+          - entity: sensor.<slug>_agua_hoje
+            name: Hoje
+          - entity: sensor.<slug>_meta_agua_hoje
+            name: Meta de hoje
+          - entity: number.<slug>_agua_copo
+            name: Copo
+          - entity: number.<slug>_meta_agua
+            name: Base
+
+      - type: heading
+        heading: Dente
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - type: button
+            name: Escovei
+            icon: mdi:toothbrush
+            icon_height: 60px
+            tap_action:
+              action: perform-action
+              perform_action: rotina.dente_escovar
+              data:
+                pessoa: "<slug>"
+          - type: button
+            name: Desfazer
+            icon: mdi:undo
+            icon_height: 60px
+            tap_action:
+              action: perform-action
+              perform_action: rotina.dente_desfazer
+              data:
+                pessoa: "<slug>"
+      - type: entities
+        show_header_toggle: false
+        entities:
+          - entity: sensor.<slug>_dente_hoje
+            name: Hoje
+          - entity: sensor.<slug>_corrente_dente
+            name: Corrente
+          - entity: sensor.<slug>_recorde_dente
+            name: Recorde
+          - entity: sensor.<slug>_folgas_usadas_semana
+            name: Folgas esta semana
+
+      - type: heading
+        heading: Estudo
+      - type: entities
+        show_header_toggle: false
+        entities:
+          - entity: select.<slug>_estudo_area
+            name: Área
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - type: button
+            name: Comecei
+            icon: mdi:book-open-variant
+            icon_height: 60px
+            tap_action:
+              action: perform-action
+              perform_action: rotina.estudo_registrar
+              data:
+                pessoa: "<slug>"
+          - type: button
+            name: Terminei
+            icon: mdi:timer-check-outline
+            icon_height: 60px
+            tap_action:
+              action: perform-action
+              perform_action: rotina.estudo_encerrar
+              data:
+                pessoa: "<slug>"
+      - type: markdown
+        content: "{{ states('sensor.<slug>_estudo_relatorio') }}"
+      - type: entities
+        show_header_toggle: false
+        entities:
+          - entity: sensor.<slug>_estudo_total
+            name: Acumulado
+          - entity: sensor.<slug>_estudo_semana
+            name: Nesta semana
+          - entity: sensor.<slug>_estudo_minutos
+            name: Minutos
+
+      - type: heading
+        heading: Banho
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - type: button
+            name: Entrei no banho
+            icon: mdi:shower-head
+            icon_height: 60px
+            tap_action:
+              action: perform-action
+              perform_action: rotina.banho_iniciar
+              data:
+                pessoa: "<slug>"
+          - type: button
+            name: Saí do banho
+            icon: mdi:shower
+            icon_height: 60px
+            tap_action:
+              action: perform-action
+              perform_action: rotina.banho_encerrar
+              data:
+                pessoa: "<slug>"
+          - type: button
+            name: Lavei o cabelo
+            icon: mdi:shampoo
+            icon_height: 60px
+            tap_action:
+              action: perform-action
+              perform_action: rotina.cabelo_registrar
+              data:
+                pessoa: "<slug>"
+          - type: button
+            name: Banho agora
+            icon: mdi:water-sync
+            icon_height: 60px
+            tap_action:
+              action: perform-action
+              perform_action: rotina.banho_registrar
+              data:
+                pessoa: "<slug>"
+      - type: entities
+        show_header_toggle: false
+        entities:
+          - entity: datetime.<slug>_ultimo_banho
+            name: Último banho
+          - entity: datetime.<slug>_ultimo_cabelo
+            name: Último cabelo
+          - entity: number.<slug>_duracao_banho
+            name: Duração (min)
