@@ -64,13 +64,17 @@ semanas sem registro, e separa `semanas_com_estudo`.
 ## Testes
 
 ```bash
-python -m unittest discover -s tests -v   # logica pura e leitor (25)
-pytest -q                                  # suite completa (35)
+python -m unittest discover -s tests -v   # unidade (39)
+pytest -q                                  # suite completa (49)
 ```
 
 - **17** de lógica pura: dia lógico, água, minutos, corrente com folga, áreas.
 - **8** do leitor: parse de iCalendar, linha continuada, semana, janela vazia.
-- **10** de integração com **Home Assistant 2026.8.3** (`pytest-homeassistant-custom-component==0.13.357`): criação de entry, entidades, serviços, água, dente, estudo, área inválida, pessoa inexistente, options flow e remoção da entry.
+- **14** de política: percentil, teto/piso, escalonamento gradual, as três
+  políticas de retomada (antiga, nova, exclui) e contagem de falha.
+- **10** de integração com Home Assistant (`tests/ha_integration.py`, pytest
+  + `pytest-homeassistant-custom-component`): entry, entidades, serviços, água,
+  dente, estudo, área inválida, pessoa inexistente, options flow e remoção.
 
 O CI roda os 35 em cada push (`.github/workflows/tests.yml`).
 
