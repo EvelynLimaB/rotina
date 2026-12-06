@@ -1,4 +1,4 @@
-﻿{
+{
   "domain": "rotina",
   "name": "Rotina",
   "after_dependencies": ["frontend", "lovelace"],
