@@ -1,5 +1,9 @@
 # Dashboard da Rotina — modelo para UMA pessoa.
 #
+# A integracao gera este arquivo sozinha desde a v0.1.4 (`rotina-dashboard.yaml`,
+# um bloco por pessoa). Este modelo serve como referencia do que e gerado e para
+# quem quiser montar a mao.
+#
 # COMO USAR:
 #   1. escolha o slug na integracao (ex: maria)
 #   2. substitua TODAS as ocorrencias de <slug> por esse slug

@@ -7,7 +7,8 @@
         "data": {
           "slug": "Slug (ex: ellie)",
           "nome": "Nome",
-          "areas": "Areas de estudo, separadas por virgula"
+          "areas": "Areas de estudo, separadas por virgula",
+          "user_id": "Usuario do Home Assistant que ve o bloco"
         }
       }
     },
@@ -21,7 +22,8 @@
         "title": "Editar perfil",
         "description": "Areas separadas por virgula. Remover uma area apaga os contadores dela.",
         "data": {
-          "areas": "Areas de estudo"
+          "areas": "Areas de estudo",
+          "user_id": "Usuario do Home Assistant que ve o bloco"
         }
       }
     }

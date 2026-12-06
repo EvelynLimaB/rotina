@@ -1,7 +1,7 @@
 # Instalar em outra casa
 
-O que a integração entrega sozinha: entidades, serviços e sensores.
-O que é da casa: dashboard (modelo incluído) e lembretes (opcionais).
+O que a integração entrega sozinha: entidades, serviços, sensores e o dashboard.
+O que é da casa: lembretes (opcionais).
 
 ## 1. Integração
 
@@ -19,26 +19,34 @@ Pronto: existem `number.maria_agua_hoje`, `sensor.maria_estudo_relatorio`,
 
 ## 2. Dashboard
 
-1. Baixe [`dashboard/rotina.yaml`](dashboard/rotina.yaml)
-2. Substitua **todas** as ocorrências de `<slug>` pelo slug escolhido
-3. Salve como `rotina-<slug>.yaml` na pasta de configuração
-4. Registre:
+A integração **gera** `/config/rotina-dashboard.yaml` no primeiro start, com um
+bloco por pessoa e as áreas de estudo de cada uma. Você não edita YAML.
+
+1. Registre o dashboard uma única vez:
 
 ```yaml
 lovelace:
   dashboards:
-    rotina-<slug>:
+    rotina:
       mode: yaml
       title: Rotina
       icon: mdi:water-outline
       show_in_sidebar: true
-      filename: rotina-<slug>.yaml
+      filename: rotina-dashboard.yaml
 ```
 
-5. Reinicie o Home Assistant
+2. Reinicie o Home Assistant.
 
-O dashboard chama `rotina.agua_registrar`, `rotina.banho_encerrar` etc. —
-**não** depende de nenhum script YAML.
+**Outra pessoa depois?** Configurações → Dispositivos e serviços → Rotina →
+adicionar integração. O bloco dela entra no dashboard no próximo restart.
+
+O arquivo começa com `# gerado por rotina - nao editar a mao`. Se você já tem um
+dashboard próprio **sem** esse marcador, ele é tratado como edição manual e a
+integração não toca nele.
+
+O dashboard chama `rotina.agua_registrar`, `rotina.banho_encerrar` etc. — **não**
+depende de nenhum script YAML. Se a casa tiver `script.agua_registrar` e os
+demais, os botões usam o script (a lógica local) em vez do serviço.
 
 ## 3. Calendário (opcional)
 

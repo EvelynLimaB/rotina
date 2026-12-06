@@ -3,9 +3,24 @@ from __future__ import annotations
 import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
 
 from .const import DOMAIN
+
+SEM_DONO = ""
+
+
+async def _usuarios(hass: HomeAssistant) -> dict[str, str]:
+    """Usuarios do HA como escolha -> id. Sem usuarios de sistema."""
+    opcoes = {SEM_DONO: "Nenhum (bloco visivel para todos)"}
+    for usuario in await hass.auth.async_get_users():
+        if getattr(usuario, "system_generated", False):
+            continue
+        if not getattr(usuario, "is_active", True):
+            continue
+        opcoes[usuario.id] = usuario.name or usuario.id
+    return opcoes
 
 
 class RotinaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -26,6 +41,7 @@ class RotinaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     "slug": slug,
                     "nome": user_input["nome"],
                     "areas": areas or ["livre"],
+                    "user_id": user_input.get("user_id") or None,
                 },
             )
 
@@ -36,6 +52,9 @@ class RotinaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     vol.Required("slug"): str,
                     vol.Required("nome"): str,
                     vol.Optional("areas", default="livre"): str,
+                    vol.Optional("user_id", default=SEM_DONO): vol.In(
+                        await _usuarios(self.hass)
+                    ),
                 }
             ),
         )
@@ -57,14 +76,25 @@ class RotinaOptionsFlow(config_entries.OptionsFlow):
             if not areas:
                 areas = list(atuais)
             return self.async_create_entry(
-                title="", data={**entry.options, "areas": areas}
+                title="",
+                data={
+                    **entry.options,
+                    "areas": areas,
+                    "user_id": user_input.get("user_id") or None,
+                },
             )
 
+        dono = entry.options.get(
+            "user_id", entry.data.get("user_id", SEM_DONO)
+        ) or SEM_DONO
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
                     vol.Required("areas", default=",".join(atuais)): str,
+                    vol.Optional("user_id", default=dono): vol.In(
+                        await _usuarios(self.hass)
+                    ),
                 }
             ),
         )

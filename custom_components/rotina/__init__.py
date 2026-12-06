@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import logging
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, PLATFORMS
+from .dashboard import ARQUIVO, SCRIPT_DA_CASA, aplicar, texto
 from .services import async_setup_services
+
+_LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -27,7 +32,100 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     }
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_reconfigura))
+    await _atualiza_dashboard(hass)
     return True
+
+
+def _resolvedor_de_acao(hass: HomeAssistant):
+    """Botao chama `script.<nome>` se a casa tem o script; senao `rotina.<nome>`."""
+
+    def acao(nome: str) -> str:
+        alvo = SCRIPT_DA_CASA.get(nome, nome)
+        if "script" in hass.config.components and hass.services.has_service(
+            "script", alvo
+        ):
+            return f"script.{alvo}"
+        return f"rotina.{nome}"
+
+    return acao
+
+
+async def _usuario_da_pessoa(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
+    """Id do usuario do HA que ve este bloco.
+
+    Escolha explicita (options ou data) vence. Sem escolha, casa pelo nome —
+    e o caso das entries criadas antes de existir a opcao.
+    """
+    usuarios = await hass.auth.async_get_users()
+
+    for origem in (entry.options, entry.data):
+        if "user_id" in origem:
+            escolhido = origem["user_id"] or None
+            if escolhido is None:
+                return None
+            if any(u.id == escolhido for u in usuarios):
+                return escolhido
+            _LOGGER.warning(
+                "rotina: user_id %s de %s nao existe mais; bloco sem visibilidade",
+                escolhido,
+                entry.data["slug"],
+            )
+            return None
+
+    alvo = entry.data["nome"].strip().casefold()
+    for usuario in usuarios:
+        if usuario.name and usuario.name.strip().casefold() == alvo:
+            return usuario.id
+
+    _LOGGER.info(
+        "rotina: nenhum usuario do HA chamado '%s'; bloco visivel para todos",
+        entry.data["nome"],
+    )
+    return None
+
+
+async def _atualiza_dashboard(
+    hass: HomeAssistant, excluir: str | None = None
+) -> None:
+    """Regera o dashboard a partir das entries. Nunca derruba o setup."""
+    try:
+        pessoas = []
+        for entry in hass.config_entries.async_entries(DOMAIN):
+            if entry.entry_id == excluir:
+                continue
+            slug = entry.data["slug"]
+            pessoas.append(
+                {
+                    "slug": slug,
+                    "nome": entry.data["nome"],
+                    "areas": list(entry.options.get("areas", entry.data["areas"])),
+                    "user_id": await _usuario_da_pessoa(hass, entry),
+                    "hora_banho": hass.states.get(
+                        f"input_datetime.{slug}_hora_banho"
+                    )
+                    is not None,
+                }
+            )
+        if not pessoas:
+            return
+        resultado = await hass.async_add_executor_job(
+            aplicar,
+            hass.config.path(ARQUIVO),
+            texto(pessoas, _resolvedor_de_acao(hass)),
+        )
+    except Exception:  # noqa: BLE001 - dashboard nao pode impedir o setup
+        _LOGGER.exception("rotina: falha ao gerar o dashboard")
+        return
+
+    if resultado in ("criado", "escrito"):
+        _LOGGER.info(
+            "rotina: dashboard %s; reinicie para aplicar", resultado
+        )
+    elif resultado == "preservado":
+        _LOGGER.info(
+            "rotina: %s tem edicao manual (sem o marcador) - nao foi tocado",
+            ARQUIVO,
+        )
 
 
 async def _reconfigura(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -60,4 +158,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         base = hass.data.get(DOMAIN, {})
         base.get("by_slug", {}).pop(entry.data["slug"], None)
         base.get("entries", {}).pop(entry.entry_id, None)
+        await _atualiza_dashboard(hass, excluir=entry.entry_id)
     return desmontou
