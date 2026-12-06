@@ -155,11 +155,23 @@ def _put_evento(slug: str, resumo: str, dur: int, uid: str | None, inicio_ts, fi
 
 
 async def _espelhar(hass, slug, resumo, dur, uid=None, inicio_ts=None, fim_ts=None):
-    try:
-        await hass.async_add_executor_job(_put_evento, slug, resumo, dur, uid, inicio_ts, fim_ts)
-    except Exception:  # noqa: BLE001
-        # Falha de calendario nunca derruba a rotina.
-        pass
+    """Grava o evento em segundo plano.
+
+    Aguardar aqui colocava o calendario no caminho do toque: com o Radicale
+    travado, a acao ficava 15 s (timeout do urllib) esperando. O estado da
+    rotina ja foi escrito antes; o evento e derivado e pode atrasar.
+    """
+
+    async def _tarefa():
+        try:
+            await hass.async_add_executor_job(
+                _put_evento, slug, resumo, dur, uid, inicio_ts, fim_ts
+            )
+        except Exception:  # noqa: BLE001
+            # Falha de calendario nunca derruba a rotina.
+            pass
+
+    hass.async_create_task(_tarefa())
 
 
 # ---------------------------------------------------------------- agua
