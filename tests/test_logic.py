@@ -127,6 +127,10 @@ class TestFronteirasSessao(unittest.TestCase):
         inicio = datetime(2026, 12, 5, 8, 0)
         self.assertEqual(minutos_sessao(inicio, inicio + timedelta(minutes=601)), 0)
 
+    def test_602_minutos_vale_zero(self):
+        inicio = datetime(2026, 12, 5, 8, 0)
+        self.assertEqual(minutos_sessao(inicio, inicio + timedelta(minutes=602)), 0)
+
     def test_zero_minutos(self):
         inicio = datetime(2026, 12, 5, 8, 0)
         self.assertEqual(minutos_sessao(inicio, inicio), 0)
