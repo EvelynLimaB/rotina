@@ -27,8 +27,12 @@ prefixo dos `entity_id`: `number.<slug>_agua_hoje`, `datetime.<slug>_ultima_agua
   (calendário fora do ar não derruba a rotina);
 - **dashboard gerado** a partir das entries: cada pessoa recebe o próprio bloco,
   com as áreas de estudo dela. Criar a entry e reiniciar basta — não se edita
-  YAML. O arquivo `rotina-dashboard.yaml` começa com um marcador; um dashboard
-  sem esse marcador é tratado como edição manual e **não** é sobrescrito.
+  YAML, e o painel é registrado na barra lateral pela integração.
+- **pacote gerado** (`packages/rotina.yaml`): `input_datetime` por pessoa,
+  lembretes de água/banho/cabelo no aparelho escolhido e um único tratador dos
+  botões da notificação. Sem aparelho configurado, nenhuma automação é gerada.
+- ambos os arquivos começam com um marcador; um arquivo sem o marcador é tratado
+  como edição manual e **não** é sobrescrito.
 
 ## O que falta
 
@@ -45,8 +49,8 @@ reiniciar o HA
 Configurações -> Dispositivos e serviços -> Adicionar integração -> Rotina
 ```
 
-Para outra casa, siga [INSTALAR.md](INSTALAR.md) — HACS + dashboard, sem YAML
-de lógica. Lembretes opcionais em [`kit/`](kit/).
+Para outra casa, siga [INSTALAR.md](INSTALAR.md) — HACS, uma linha de `packages:`
+e a entry. O resto é gerado.
 
 ## Leitor do ledger (`analysis/ledger.py`)
 
@@ -68,8 +72,8 @@ semanas sem registro, e separa `semanas_com_estudo`.
 ## Testes
 
 ```bash
-python -m unittest discover -s tests -v   # unidade (57)
-pytest -q                                  # suite completa (67)
+python -m unittest discover -s tests -v   # unidade (69)
+pytest -q                                  # suite completa (79)
 ```
 
 - **17** de lógica pura: dia lógico, água, minutos, corrente com folga, áreas.
@@ -79,6 +83,8 @@ pytest -q                                  # suite completa (67)
 - **18** do dashboard: bloco por pessoa, áreas do próprio perfil, helper de
   banho opcional, visibilidade por usuário, escolha entre `script.*` e
   `rotina.*`, YAML válido e preservação de arquivo editado à mão.
+- **12** do pacote: helpers sempre, lembretes só com aparelho, ids por pessoa,
+  tratador único, janela que atravessa a meia-noite.
 - **10** de integração com Home Assistant (`tests/ha_integration.py`, pytest
   + `pytest-homeassistant-custom-component`): entry, entidades, serviços, água,
   dente, estudo, área inválida, pessoa inexistente, options flow e remoção.

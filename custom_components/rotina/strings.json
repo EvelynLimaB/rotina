@@ -8,7 +8,8 @@
           "slug": "Slug (ex: ellie)",
           "nome": "Nome",
           "areas": "Areas de estudo, separadas por virgula",
-          "user_id": "Usuario do Home Assistant que ve o bloco"
+          "user_id": "Usuario do Home Assistant que ve o bloco",
+          "notify": "Aparelho para lembretes (servico notify)"
         }
       }
     },
@@ -23,7 +24,8 @@
         "description": "Areas separadas por virgula. Remover uma area apaga os contadores dela.",
         "data": {
           "areas": "Areas de estudo",
-          "user_id": "Usuario do Home Assistant que ve o bloco"
+          "user_id": "Usuario do Home Assistant que ve o bloco",
+          "notify": "Aparelho para lembretes (servico notify)"
         }
       }
     }

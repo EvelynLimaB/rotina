@@ -10,6 +10,7 @@ A escrita em disco e a unica parte com efeito, e ela respeita edicao manual.
 from __future__ import annotations
 
 import os
+import uuid
 from pathlib import Path
 from typing import Any, Callable
 
@@ -233,7 +234,8 @@ def aplicar(caminho: str, conteudo: str) -> str:
             return "preservado"
         if atual == conteudo:
             return "igual"
-    temporario = arquivo.with_name(arquivo.name + ".tmp")
+    temporario = arquivo.with_name(f"{arquivo.name}.{uuid.uuid4().hex}.tmp")
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
     temporario.write_text(conteudo, encoding="utf-8")
     os.replace(temporario, arquivo)
     return "escrito" if existia else "criado"

@@ -9,6 +9,8 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, PLATFORMS
 from .dashboard import ARQUIVO, SCRIPT_DA_CASA, aplicar, texto
+from . import pacote
+from .pacote import ARQUIVO as PACOTE
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -84,10 +86,75 @@ async def _usuario_da_pessoa(hass: HomeAssistant, entry: ConfigEntry) -> str | N
     return None
 
 
+URL_DASHBOARD = "rotina"
+TITULO_DASHBOARD = "Rotina"
+ICONE = "mdi:water-outline"
+
+
+def _registra_painel(hass: HomeAssistant) -> None:
+    """Registra o dashboard na barra lateral sem bloco `lovelace:` no YAML.
+
+    `frontend.async_register_built_in_panel` e publico; `LovelaceYAML` e interno
+    do componente lovelace. Por isso o try: se a API mudar, o dashboard continua
+    sendo escrito e o INSTALAR explica o bloco manual.
+    """
+    try:
+        from homeassistant.components import frontend
+        from homeassistant.components.lovelace import LOVELACE_DATA
+        from homeassistant.components.lovelace.dashboard import LovelaceYAML
+
+        dados = hass.data.get(LOVELACE_DATA)
+        if dados is None or URL_DASHBOARD in dados.dashboards:
+            return
+        configuracao = {
+            "mode": "yaml",
+            "title": TITULO_DASHBOARD,
+            "icon": ICONE,
+            "show_in_sidebar": True,
+            "require_admin": False,
+            "filename": ARQUIVO,
+        }
+        dados.dashboards[URL_DASHBOARD] = LovelaceYAML(
+            hass, URL_DASHBOARD, configuracao
+        )
+        frontend.async_register_built_in_panel(
+            hass,
+            "lovelace",
+            frontend_url_path=URL_DASHBOARD,
+            require_admin=False,
+            show_in_sidebar=True,
+            sidebar_title=TITULO_DASHBOARD,
+            sidebar_icon=ICONE,
+            config={"mode": "yaml"},
+            update=False,
+        )
+        _LOGGER.info("rotina: dashboard '%s' registrado", URL_DASHBOARD)
+    except Exception:  # noqa: BLE001 - fallback e o bloco lovelace manual
+        _LOGGER.warning(
+            "rotina: nao consegui registrar o dashboard automaticamente; "
+            "use o bloco `lovelace:` do INSTALAR",
+            exc_info=True,
+        )
+
+
+def _escreve(hass: HomeAssistant, pessoas: list[dict]) -> tuple[str, str]:
+    quadro = [
+        {k: p[k] for k in ("slug", "nome", "areas", "user_id", "hora_banho")}
+        for p in pessoas
+    ]
+    return (
+        aplicar(
+            hass.config.path(ARQUIVO),
+            texto(quadro, _resolvedor_de_acao(hass)),
+        ),
+        aplicar(hass.config.path(PACOTE), pacote.texto(pessoas, _resolvedor_de_acao(hass))),
+    )
+
+
 async def _atualiza_dashboard(
     hass: HomeAssistant, excluir: str | None = None
 ) -> None:
-    """Regera o dashboard a partir das entries. Nunca derruba o setup."""
+    """Regera dashboard e pacote a partir das entries. Nunca derruba o setup."""
     try:
         pessoas = []
         for entry in hass.config_entries.async_entries(DOMAIN):
@@ -104,28 +171,27 @@ async def _atualiza_dashboard(
                         f"input_datetime.{slug}_hora_banho"
                     )
                     is not None,
+                    "notify": entry.options.get("notify", entry.data.get("notify")),
                 }
             )
         if not pessoas:
             return
-        resultado = await hass.async_add_executor_job(
-            aplicar,
-            hass.config.path(ARQUIVO),
-            texto(pessoas, _resolvedor_de_acao(hass)),
+        resultado, pacote_resultado = await hass.async_add_executor_job(
+            _escreve, hass, pessoas
         )
-    except Exception:  # noqa: BLE001 - dashboard nao pode impedir o setup
-        _LOGGER.exception("rotina: falha ao gerar o dashboard")
+    except Exception:  # noqa: BLE001 - arquivos gerados nao impedem o setup
+        _LOGGER.exception("rotina: falha ao gerar dashboard/pacote")
         return
 
-    if resultado in ("criado", "escrito"):
-        _LOGGER.info(
-            "rotina: dashboard %s; reinicie para aplicar", resultado
-        )
-    elif resultado == "preservado":
-        _LOGGER.info(
-            "rotina: %s tem edicao manual (sem o marcador) - nao foi tocado",
-            ARQUIVO,
-        )
+    for nome_arquivo, resultado in ((ARQUIVO, resultado), (PACOTE, pacote_resultado)):
+        if resultado in ("criado", "escrito"):
+            _LOGGER.info("rotina: %s %s; reinicie para aplicar", nome_arquivo, resultado)
+        elif resultado == "preservado":
+            _LOGGER.info(
+                "rotina: %s tem edicao manual (sem o marcador) - nao foi tocado",
+                nome_arquivo,
+            )
+    _registra_painel(hass)
 
 
 async def _reconfigura(hass: HomeAssistant, entry: ConfigEntry) -> None:

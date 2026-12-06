@@ -1,0 +1,296 @@
+"""Gera /config/packages/rotina.yaml: helpers e lembretes.
+
+Mesmo principio do dashboard: o que e derivado da config entry nao se edita a
+mao. Aqui vive o que a integracao nao consegue criar por API (`input_datetime`
+e `automation` nao sao config entries) mas consegue **declarar** em YAML.
+
+Sem pessoa com `notify` configurado, nenhuma automacao e gerada - so os helpers.
+"""
+from __future__ import annotations
+
+from typing import Any, Callable
+
+import yaml
+
+from .dashboard import acao_padrao
+
+ARQUIVO = "packages/rotina.yaml"
+MARCADOR = "# gerado por rotina - nao editar a mao"
+
+JANELA = """{% set h = now().hour %}
+{% set ini = states('input_number.rotina_aviso_inicio') | int(8) %}
+{% set fim = states('input_number.rotina_aviso_fim') | int(22) %}
+{% if ini <= fim %}{{ ini <= h < fim }}{% else %}{{ h >= ini or h < fim }}{% endif %}"""
+
+
+def _helper(slug: str, campo: str, nome: str, inicial: str) -> dict[str, Any]:
+    return {
+        f"{slug}_{campo}": {
+            "name": f"{nome} - {campo.replace('_', ' ')}",
+            "has_date": False,
+            "has_time": True,
+            "initial": inicial,
+        }
+    }
+
+
+def _agua(slug: str, nome: str, notify: str) -> dict[str, Any]:
+    return {
+        "id": f"rotina_{slug}_lembrete_agua",
+        "alias": f"{nome}: lembrete de agua",
+        "description": "Avisa quando passa do intervalo desde o ultimo registro.",
+        "triggers": [{"trigger": "time_pattern", "minutes": "/10"}],
+        "conditions": [
+            {"condition": "template", "value_template": JANELA},
+            {
+                "condition": "template",
+                "value_template": (
+                    f"{{% set u = states('datetime.{slug}_ultima_agua') %}}"
+                    "{% if u in ['unknown', 'unavailable', 'none'] %}false"
+                    "{% else %}{{ (as_timestamp(now()) - as_timestamp(u)) > "
+                    f"(states('number.{slug}_intervalo_agua') | int(90) * 60) }}}}"
+                    "{% endif %}"
+                ),
+            },
+            {
+                "condition": "template",
+                "value_template": (
+                    f"{{% set a = states('datetime.{slug}_ultimo_aviso_agua') %}}"
+                    "{% if a in ['unknown', 'unavailable', 'none'] %}true"
+                    "{% else %}{{ (as_timestamp(now()) - as_timestamp(a)) > 2700 }}"
+                    "{% endif %}"
+                ),
+            },
+        ],
+        "actions": [
+            {
+                "action": "datetime.set_value",
+                "target": {"entity_id": f"datetime.{slug}_ultimo_aviso_agua"},
+                "data": {"datetime": "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"},
+            },
+            {
+                "action": f"notify.{notify}",
+                "data": {
+                    "title": "Agua",
+                    "message": (
+                        f"{{% set u = states('datetime.{slug}_ultima_agua') %}}"
+                        "{% if u in ['unknown', 'unavailable', 'none'] %}Sem registro."
+                        "{% elif (as_timestamp(now()) - as_timestamp(u)) > 86400 %}"
+                        "Sem registro hoje."
+                        "{% else %}Ultima vez: "
+                        "{{ as_timestamp(u) | timestamp_custom('%H:%M') }}{% endif %}"
+                    ),
+                    "data": {
+                        "actions": [
+                            {"action": f"REGISTRAR_AGUA:{slug}", "title": "Bebi"}
+                        ]
+                    },
+                },
+            },
+        ],
+        "mode": "single",
+    }
+
+
+def _banho(slug: str, nome: str, notify: str) -> dict[str, Any]:
+    return {
+        "id": f"rotina_{slug}_lembrete_banho",
+        "alias": f"{nome}: lembrete de banho",
+        "description": "Avisa no horario do banho se ainda nao houver registro hoje.",
+        "triggers": [
+            {"trigger": "time", "at": f"input_datetime.{slug}_hora_banho"}
+        ],
+        "conditions": [
+            {
+                "condition": "template",
+                "value_template": (
+                    f"{{% set u = states('datetime.{slug}_ultimo_banho') %}}"
+                    "{% if u in ['unknown', 'unavailable', 'none'] %}true"
+                    "{% else %}{{ as_timestamp(u) | timestamp_custom('%Y-%m-%d')"
+                    " != now().strftime('%Y-%m-%d') }}{% endif %}"
+                ),
+            }
+        ],
+        "actions": [
+            {
+                "action": f"notify.{notify}",
+                "data": {
+                    "title": "Banho",
+                    "message": (
+                        f"{{% set u = states('datetime.{slug}_ultimo_banho') %}}"
+                        "{% if u in ['unknown', 'unavailable', 'none'] %}Sem registro."
+                        "{% elif (as_timestamp(now()) - as_timestamp(u)) > 86400 %}"
+                        "Sem registro hoje."
+                        "{% else %}Ultimo: "
+                        "{{ as_timestamp(u) | timestamp_custom('%d/%m %H:%M') }}{% endif %}"
+                    ),
+                    "data": {
+                        "actions": [
+                            {"action": f"REGISTRAR_BANHO:{slug}", "title": "Tomei banho"},
+                            {
+                                "action": f"REGISTRAR_BANHO_CABELO:{slug}",
+                                "title": "Banho + cabelo",
+                            },
+                        ]
+                    },
+                },
+            }
+        ],
+        "mode": "single",
+    }
+
+
+def _cabelo(slug: str, nome: str, notify: str) -> dict[str, Any]:
+    return {
+        "id": f"rotina_{slug}_lembrete_cabelo",
+        "alias": f"{nome}: lembrete de cabelo",
+        "description": "Avisa no horario do banho quando o intervalo de dias e atingido.",
+        "triggers": [
+            {"trigger": "time", "at": f"input_datetime.{slug}_hora_banho"}
+        ],
+        "conditions": [
+            {
+                "condition": "template",
+                "value_template": (
+                    f"{{% set u = states('datetime.{slug}_ultimo_cabelo') %}}"
+                    "{% if u in ['unknown', 'unavailable', 'none'] %}true"
+                    "{% else %}{{ (as_timestamp(now()) - as_timestamp(u)) >= "
+                    f"(states('number.{slug}_intervalo_cabelo') | int(2) * 86400) }}}}"
+                    "{% endif %}"
+                ),
+            }
+        ],
+        "actions": [
+            {
+                "action": f"notify.{notify}",
+                "data": {
+                    "title": "Cabelo",
+                    "message": (
+                        f"{{% set u = states('datetime.{slug}_ultimo_cabelo') %}}"
+                        "{% if u in ['unknown', 'unavailable', 'none', '']"
+                        " or u.startswith('1970') %}Sem registro de lavagem."
+                        " Lavar hoje, no banho?"
+                        "{% else %}Passaram "
+                        f"{{{{ states('number.{slug}_intervalo_cabelo') | int(2) }}}}"
+                        " dias. Hoje e dia de lavar o cabelo.{% endif %}"
+                    ),
+                    "data": {
+                        "actions": [
+                            {
+                                "action": f"REGISTRAR_BANHO_CABELO:{slug}",
+                                "title": "Ja lavei",
+                            }
+                        ]
+                    },
+                },
+            }
+        ],
+        "mode": "single",
+    }
+
+
+def _tratador(acao: Callable[[str], str]) -> dict[str, Any]:
+    """Um tratador para todas as pessoas: o botao ja carrega o slug."""
+    return {
+        "id": "rotina_acao_notificacao",
+        "alias": "Rotina: botoes da notificacao",
+        "description": "Registra o toque no botao da notificacao (TIPO:slug).",
+        "triggers": [
+            {"trigger": "event", "event_type": "mobile_app_notification_action"}
+        ],
+        "actions": [
+            {"variables": {"bruto": "{{ trigger.event.data.action }}"}},
+            {
+                "variables": {
+                    "tipo": "{{ bruto.split(':')[0] }}",
+                    "pessoa": "{{ bruto.split(':')[1] if ':' in bruto else '' }}",
+                }
+            },
+            {
+                "choose": [
+                    {
+                        "conditions": "{{ tipo == 'REGISTRAR_AGUA' }}",
+                        "sequence": [
+                            {
+                                "action": acao("agua_registrar"),
+                                "data": {"pessoa": "{{ pessoa }}"},
+                            }
+                        ],
+                    },
+                    {
+                        "conditions": "{{ tipo == 'REGISTRAR_BANHO' }}",
+                        "sequence": [
+                            {
+                                "action": acao("banho_registrar"),
+                                "data": {"pessoa": "{{ pessoa }}"},
+                            }
+                        ],
+                    },
+                    {
+                        "conditions": "{{ tipo == 'REGISTRAR_BANHO_CABELO' }}",
+                        "sequence": [
+                            {
+                                "action": acao("cabelo_registrar"),
+                                "data": {"pessoa": "{{ pessoa }}"},
+                            }
+                        ],
+                    },
+                ]
+            },
+        ],
+        "mode": "queued",
+    }
+
+
+def gerar(
+    pessoas: list[dict[str, Any]], acao: Callable[[str], str] = acao_padrao
+) -> dict[str, Any]:
+    datahora: dict[str, Any] = {}
+    automacoes: list[dict[str, Any]] = []
+    com_aviso = 0
+
+    for pessoa in pessoas:
+        slug, nome = pessoa["slug"], pessoa["nome"]
+        datahora.update(_helper(slug, "inicio_dia", nome, "04:00:00"))
+        datahora.update(_helper(slug, "hora_banho", nome, "21:00:00"))
+        notify = pessoa.get("notify")
+        if not notify:
+            continue
+        com_aviso += 1
+        automacoes.extend([_agua(slug, nome, notify), _banho(slug, nome, notify),
+                           _cabelo(slug, nome, notify)])
+
+    dados: dict[str, Any] = {"input_datetime": datahora}
+    if com_aviso:
+        # Sem `initial`: o valor sobrevive ao restart (restaurado). Sem valor
+        # salvo, o template usa 8..22 como padrao.
+        dados["input_number"] = {
+            "rotina_aviso_inicio": {
+                "name": "Rotina - hora de inicio dos avisos",
+                "min": 0,
+                "max": 23,
+                "step": 1,
+            },
+            "rotina_aviso_fim": {
+                "name": "Rotina - hora de fim dos avisos",
+                "min": 0,
+                "max": 23,
+                "step": 1,
+            },
+        }
+        automacoes.append(_tratador(acao))
+        dados["automation"] = automacoes
+    return dados
+
+
+def texto(
+    pessoas: list[dict[str, Any]], acao: Callable[[str], str] = acao_padrao
+) -> str:
+    corpo = yaml.safe_dump(
+        gerar(pessoas, acao),
+        sort_keys=False,
+        allow_unicode=True,
+        default_flow_style=False,
+        width=4096,
+    )
+    return f"{MARCADOR}\n{corpo}"

@@ -8,18 +8,27 @@ from homeassistant.data_entry_flow import FlowResult
 
 from .const import DOMAIN
 
-SEM_DONO = ""
+SEM = ""
 
 
 async def _usuarios(hass: HomeAssistant) -> dict[str, str]:
     """Usuarios do HA como escolha -> id. Sem usuarios de sistema."""
-    opcoes = {SEM_DONO: "Nenhum (bloco visivel para todos)"}
+    opcoes = {SEM: "Nenhum (bloco visivel para todos)"}
     for usuario in await hass.auth.async_get_users():
         if getattr(usuario, "system_generated", False):
             continue
         if not getattr(usuario, "is_active", True):
             continue
         opcoes[usuario.id] = usuario.name or usuario.id
+    return opcoes
+
+
+def _notificacoes(hass: HomeAssistant) -> dict[str, str]:
+    """Servicos notify disponiveis. Vazio = pessoa sem lembretes."""
+    servicos = hass.services.async_services().get("notify", {})
+    opcoes = {SEM: "Nenhum (sem lembretes)"}
+    for nome in sorted(servicos):
+        opcoes[nome] = nome
     return opcoes
 
 
@@ -42,6 +51,7 @@ class RotinaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     "nome": user_input["nome"],
                     "areas": areas or ["livre"],
                     "user_id": user_input.get("user_id") or None,
+                    "notify": user_input.get("notify") or None,
                 },
             )
 
@@ -52,8 +62,11 @@ class RotinaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     vol.Required("slug"): str,
                     vol.Required("nome"): str,
                     vol.Optional("areas", default="livre"): str,
-                    vol.Optional("user_id", default=SEM_DONO): vol.In(
+                    vol.Optional("user_id", default=SEM): vol.In(
                         await _usuarios(self.hass)
+                    ),
+                    vol.Optional("notify", default=SEM): vol.In(
+                        _notificacoes(self.hass)
                     ),
                 }
             ),
@@ -81,12 +94,16 @@ class RotinaOptionsFlow(config_entries.OptionsFlow):
                     **entry.options,
                     "areas": areas,
                     "user_id": user_input.get("user_id") or None,
+                    "notify": user_input.get("notify") or None,
                 },
             )
 
         dono = entry.options.get(
-            "user_id", entry.data.get("user_id", SEM_DONO)
-        ) or SEM_DONO
+            "user_id", entry.data.get("user_id", SEM)
+        ) or SEM
+        aparelho = entry.options.get(
+            "notify", entry.data.get("notify", SEM)
+        ) or SEM
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -94,6 +111,9 @@ class RotinaOptionsFlow(config_entries.OptionsFlow):
                     vol.Required("areas", default=",".join(atuais)): str,
                     vol.Optional("user_id", default=dono): vol.In(
                         await _usuarios(self.hass)
+                    ),
+                    vol.Optional("notify", default=aparelho): vol.In(
+                        _notificacoes(self.hass)
                     ),
                 }
             ),
