@@ -116,5 +116,49 @@ class TestAreas(unittest.TestCase):
         self.assertCountEqual(areas_de_chaves(chaves), ["rust", "livre"])
 
 
+class TestFronteirasSessao(unittest.TestCase):
+    """Sobreviventes de mutacao: os limites de 0 e 600 nao estavam testados."""
+
+    def test_exatamente_600_minutos_vale_600(self):
+        inicio = datetime(2026, 12, 5, 8, 0)
+        self.assertEqual(minutos_sessao(inicio, inicio + timedelta(minutes=600)), 600)
+
+    def test_601_minutos_vale_zero(self):
+        inicio = datetime(2026, 12, 5, 8, 0)
+        self.assertEqual(minutos_sessao(inicio, inicio + timedelta(minutes=601)), 0)
+
+    def test_zero_minutos(self):
+        inicio = datetime(2026, 12, 5, 8, 0)
+        self.assertEqual(minutos_sessao(inicio, inicio), 0)
+
+    def test_negativo_vale_zero(self):
+        inicio = datetime(2026, 12, 5, 8, 0)
+        self.assertEqual(minutos_sessao(inicio, inicio - timedelta(minutes=1)), 0)
+
+
+class TestFronteirasCorrente(unittest.TestCase):
+    """Sobreviventes de mutacao: fronteiras de `lacuna` e `usadas`."""
+
+    def test_lacuna_zero_nao_quebra(self):
+        nova, folgas, _, quebrou = decidir_corrente(5, 10, 0, 0)
+        self.assertEqual((nova, folgas, quebrou), (6, 0, False))
+
+    def test_lacuna_um_com_folga_nao_quebra(self):
+        nova, folgas, _, quebrou = decidir_corrente(5, 10, 0, 1)
+        self.assertEqual((nova, folgas, quebrou), (6, 1, False))
+
+    def test_lacuna_dois_quebra(self):
+        nova, folgas, _, quebrou = decidir_corrente(5, 10, 0, 2)
+        self.assertEqual((nova, folgas, quebrou), (1, 0, True))
+
+    def test_folga_ja_usada_nao_cobre(self):
+        nova, folgas, _, quebrou = decidir_corrente(5, 10, 1, 1)
+        self.assertEqual((nova, folgas, quebrou), (1, 1, True))
+
+    def test_recorde_acompanha_a_corrente(self):
+        _, _, recorde, _ = decidir_corrente(12, 10, 0, 0)
+        self.assertEqual(recorde, 13)
+
+
 if __name__ == "__main__":
     unittest.main()
