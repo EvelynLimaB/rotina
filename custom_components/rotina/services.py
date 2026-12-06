@@ -24,6 +24,14 @@ from .logic import (
 BASE_SCHEMA = vol.Schema({vol.Required("pessoa"): str})
 ML_SCHEMA = BASE_SCHEMA.extend({vol.Optional("ml"): vol.Coerce(int)})
 AREA_SCHEMA = BASE_SCHEMA.extend({vol.Optional("area"): str})
+DESENHO_SCHEMA = BASE_SCHEMA.extend(
+    {
+        vol.Optional("minutos"): vol.Coerce(int),
+        vol.Optional("inicio_ts"): vol.Coerce(float),
+        vol.Optional("fim_ts"): vol.Coerce(float),
+        vol.Optional("uid"): str,
+    }
+)
 
 
 # ---------------------------------------------------------------- acesso
@@ -390,6 +398,88 @@ async def _estudo_encerrar(hass: HomeAssistant, call: ServiceCall) -> None:
         await _espelhar(hass, slug, f"Estudo - {ativa}", minutos)
 
 
+# ---------------------------------------------------------------- desenho
+
+async def _soma_desenho(hass: HomeAssistant, slug: str, d: dict, minutos: int) -> None:
+    agora = dt_util.now()
+    h, m = _hora(hass, slug, "inicio_dia", (4, 0))
+    dia, _ = _dia_logico(agora, h, m)
+    anterior = _dt(d, "desenho_dia")
+    base = 0.0 if (anterior is None or anterior.date() != dia) else _num(d, "desenho_minutos_hoje")
+    await _set_num(d, "desenho_minutos_hoje", max(0.0, min(base + minutos, 1440.0)))
+    await _set_dt(d, "desenho_dia", datetime.combine(dia, time.min, tzinfo=agora.tzinfo))
+    await _set_dt(d, "desenho_ultima", agora)
+
+
+async def _desenho_iniciar(hass: HomeAssistant, call: ServiceCall) -> None:
+    d = _dados(hass, call.data["pessoa"])
+    await _set_dt(d, "desenho_inicio", dt_util.now())
+
+
+async def _desenho_encerrar(hass: HomeAssistant, call: ServiceCall) -> None:
+    slug = call.data["pessoa"]
+    d = _dados(hass, slug)
+    inicio = _dt(d, "desenho_inicio")
+    if inicio is None:
+        return
+
+    agora = dt_util.now()
+    minutos = minutos_sessao(inicio, agora)
+    await _set_dt(d, "desenho_inicio", datetime(1970, 1, 1, tzinfo=timezone.utc))
+    if minutos <= 0:
+        return
+
+    await _soma_desenho(hass, slug, d, minutos)
+    uid = "rotina-desenho-%s@%s" % (agora.strftime("%Y%m%d%H%M%S"), slug)
+    await _espelhar(
+        hass, slug, "Desenho", minutos, uid, inicio.timestamp(), agora.timestamp()
+    )
+
+
+async def _desenho_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Entrada automatica (coletor do app). `uid` torna a chamada idempotente."""
+    slug = call.data["pessoa"]
+    d = _dados(hass, slug)
+    minutos = int(call.data.get("minutos") or 0)
+    if minutos <= 0:
+        return
+
+    inicio_ts = call.data.get("inicio_ts")
+    fim_ts = call.data.get("fim_ts")
+    uid = call.data.get("uid")
+    if not uid or not inicio_ts or not fim_ts:
+        fim = dt_util.now()
+        uid = uid or "rotina-desenho-%s@%s" % (fim.strftime("%Y%m%d%H%M%S"), slug)
+        fim_ts = fim.timestamp()
+        inicio_ts = fim_ts - minutos * 60
+
+    # idempotencia: o mesmo uid nao soma duas vezes (retry do coletor)
+    aplicados = [u for u in _txt(d, "desenho_uids").split(",") if u]
+    if uid in aplicados:
+        return
+    await _set_txt(d, "desenho_uids", ",".join((aplicados + [uid])[-20:]))
+
+    await _soma_desenho(hass, slug, d, minutos)
+    await _espelhar(hass, slug, "Desenho", minutos, uid, inicio_ts, fim_ts)
+
+
+async def _desenho_resumo(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Evento de resumo do dia, para a agenda. Nao conta como sessao."""
+    slug = call.data["pessoa"]
+    d = _dados(hass, slug)
+    agora = dt_util.now()
+    h, m = _hora(hass, slug, "inicio_dia", (4, 0))
+    dia, _ = _dia_logico(agora, h, m)
+    anterior = _dt(d, "desenho_dia")
+    minutos = 0 if (anterior is None or anterior.date() != dia) else int(_num(d, "desenho_minutos_hoje"))
+    if minutos <= 0:
+        return
+
+    uid = "rotina-desenho-resumo-%s@%s" % (dia.isoformat(), slug)
+    resumo = "Resumo: desenho — %d h %02d" % (minutos // 60, minutos % 60)
+    await _espelhar(hass, slug, resumo, 0, uid, agora.timestamp(), agora.timestamp())
+
+
 # ---------------------------------------------------------------- registro
 
 async def async_setup_services(hass: HomeAssistant) -> None:
@@ -404,6 +494,10 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         "cabelo_registrar": (_cabelo_registrar, BASE_SCHEMA),
         "estudo_registrar": (_estudo_registrar, AREA_SCHEMA),
         "estudo_encerrar": (_estudo_encerrar, BASE_SCHEMA),
+        "desenho_iniciar": (_desenho_iniciar, BASE_SCHEMA),
+        "desenho_encerrar": (_desenho_encerrar, BASE_SCHEMA),
+        "desenho_registrar": (_desenho_registrar, DESENHO_SCHEMA),
+        "desenho_resumo": (_desenho_resumo, BASE_SCHEMA),
     }
     def _adaptar(handler):
         async def chamada(call: ServiceCall) -> None:

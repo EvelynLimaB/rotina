@@ -242,6 +242,22 @@ def _tratador(acao: Callable[[str], str]) -> dict[str, Any]:
     }
 
 
+def _resumo_desenho(slug: str, nome: str) -> dict[str, Any]:
+    """Uma linha por dia com o total de desenho, para a agenda."""
+    return {
+        "id": f"rotina_{slug}_desenho_resumo",
+        "alias": f"{nome}: resumo de desenho",
+        "description": "Grava o total de desenho do dia na agenda.",
+        "triggers": [
+            {"trigger": "time", "at": f"input_datetime.{slug}_desenho_resumo"}
+        ],
+        "actions": [
+            {"action": "rotina.desenho_resumo", "data": {"pessoa": slug}}
+        ],
+        "mode": "single",
+    }
+
+
 def gerar(
     pessoas: list[dict[str, Any]], acao: Callable[[str], str] = acao_padrao
 ) -> dict[str, Any]:
@@ -253,6 +269,8 @@ def gerar(
         slug, nome = pessoa["slug"], pessoa["nome"]
         datahora.update(_helper(slug, "inicio_dia", nome, "04:00:00"))
         datahora.update(_helper(slug, "hora_banho", nome, "21:00:00"))
+        datahora.update(_helper(slug, "desenho_resumo", nome, "23:50:00"))
+        automacoes.append(_resumo_desenho(slug, nome))
         notify = pessoa.get("notify")
         if not notify:
             continue
@@ -279,6 +297,7 @@ def gerar(
             },
         }
         automacoes.append(_tratador(acao))
+    if automacoes:
         dados["automation"] = automacoes
     return dados
 

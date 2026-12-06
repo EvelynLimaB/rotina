@@ -164,8 +164,7 @@ async def test_nome_vazio_recusado(hass: HomeAssistant):
     assert "nome" in resultado["errors"]
 
 
-async def test_agua_respeita_piso_e_teto(hass: HomeAssistant):
-    """O ml chega cru pela API: nao pode afundar nem estourar o teto da entidade."""
+async def test_agua_respeita_piso_e_teto(hass: HomeAssistant):    """O ml chega cru pela API: nao pode afundar nem estourar o teto da entidade."""
     await _cria(hass)
     await hass.services.async_call(
         DOMAIN, "agua_registrar", {"pessoa": "teste", "ml": 210}, blocking=True
@@ -185,3 +184,21 @@ async def test_agua_respeita_piso_e_teto(hass: HomeAssistant):
         DOMAIN, "agua_registrar", {"pessoa": "teste", "ml": -500}, blocking=True
     )
     assert hass.states.get("number.teste_agua_hoje").state == "8000.0"
+
+
+async def test_desenho_registrar_soma_e_e_idempotente(hass: HomeAssistant):
+    """Retry do coletor com o mesmo uid nao pode somar duas vezes."""
+    await _cria(hass)
+
+    async def chama(dados):
+        await hass.services.async_call(DOMAIN, "desenho_registrar", dados, blocking=True)
+
+    await chama({"pessoa": "teste", "minutos": 30, "uid": "s1"})
+    assert hass.states.get("number.teste_desenho_minutos_hoje").state == "30.0"
+
+    await chama({"pessoa": "teste", "minutos": 30, "uid": "s1"})
+    assert hass.states.get("number.teste_desenho_minutos_hoje").state == "30.0"
+
+    await chama({"pessoa": "teste", "minutos": 15, "uid": "s2"})
+    assert hass.states.get("number.teste_desenho_minutos_hoje").state == "45.0"
+    assert hass.states.get("datetime.teste_desenho_ultima") is not None

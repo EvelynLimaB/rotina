@@ -98,3 +98,58 @@ estudo_encerrar:
       required: true
       selector:
         text:
+
+desenho_iniciar:
+  name: Comecar a desenhar
+  description: Marca o inicio de uma sessao de desenho.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+
+desenho_encerrar:
+  name: Parar de desenhar
+  description: Fecha a sessao, soma os minutos e grava no calendario.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+
+desenho_registrar:
+  name: Registrar tempo de desenho
+  description: Entrada automatica com minutos, inicio, fim e uid de uma sessao.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+    minutos:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 600
+          unit_of_measurement: min
+    inicio_ts:
+      required: false
+      selector:
+        number:
+    fim_ts:
+      required: false
+      selector:
+        number:
+    uid:
+      required: false
+      selector:
+        text:
+
+desenho_resumo:
+  name: Resumo de desenho do dia
+  description: Grava na agenda uma linha com o total do dia. Nao conta como sessao.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:

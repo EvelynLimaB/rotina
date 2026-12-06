@@ -109,10 +109,14 @@ def ler_pasta(pasta: str) -> list[dict]:
 
 def _dominio(summary: str) -> str:
     texto = summary.lower()
+    if texto.startswith("resumo"):
+        return "resumo"
     if texto.startswith("estudo"):
         return "estudo"
     if texto.startswith("banho"):
         return "banho"
+    if texto.startswith("desenho"):
+        return "desenho"
     return "outro"
 
 
@@ -153,6 +157,9 @@ def resumo(eventos: list[dict], slug: str, janela: int = 8, hoje: datetime | Non
         minutos = max(0, int(round((fim - inicio).total_seconds() / 60)))
         semana = inicio.strftime("%G-W%V")
         dominio = _dominio(ev.get("summary", ""))
+        if dominio == "resumo":
+            # linha de total do dia: informacao para a agenda, nao sessao
+            continue
 
         semanas[semana]["sessoes"] += 1
         semanas[semana]["minutos"] += minutos

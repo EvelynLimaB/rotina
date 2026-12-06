@@ -128,12 +128,12 @@ class TestBloco(unittest.TestCase):
 
     def test_banho_tem_os_quatro_botoes(self):
         grades = [c for c in bloco(**PESSOAS[0])["cards"] if c["type"] == "grid"]
-        self.assertEqual(len(grades), 4)
+        self.assertEqual(len(grades), 5)
         self.assertEqual(
             {b["name"] for b in grades[0]["cards"]},
             {"Bebi um copo", "Desfazer copo"},
         )
-        banho = {b["name"] for b in grades[3]["cards"]}
+        banho = {b["name"] for b in grades[4]["cards"]}
         self.assertEqual(
             banho,
             {"Entrei no banho", "Saí do banho", "Banho rápido", "Lavei o cabelo"},
@@ -195,7 +195,10 @@ class TestAcao(unittest.TestCase):
         self.assertFalse(any(s.startswith("script.") for s in servicos))
 
     def test_com_scripts_da_casa(self):
-        cards = bloco(**PESSOAS[1], acao=lambda n: f"script.{_dash.SCRIPT_DA_CASA[n]}")
+        cards = bloco(
+            **PESSOAS[1],
+            acao=lambda n: f"script.{_dash.SCRIPT_DA_CASA.get(n, n)}",
+        )
         servicos = self.servicos(cards["cards"])
         self.assertIn("script.agua_registrar", servicos)
         self.assertIn("script.registrar_cabelo", servicos)

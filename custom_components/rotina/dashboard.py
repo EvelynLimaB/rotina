@@ -63,6 +63,12 @@ NOTA_BANHO = (
     "Para medir a duração de verdade, use *Entrei no banho* e *Saí do banho*."
 )
 
+RESUMO_DESENHO = """{% set v = ['unknown', 'unavailable', 'none', ''] %}
+{%- set m = states('number.SLUG_desenho_minutos_hoje') | int(0) -%}
+Hoje: **{{ m // 60 }} h {{ '%02d' % (m % 60) }} min**
+{%- set r = states('input_datetime.SLUG_desenho_resumo') -%}
+{%- if r not in v %} · resumo na agenda às {{ r[0:5] }}{% endif %}"""
+
 
 def acao_padrao(nome: str) -> str:
     """Sem script da casa, o botao chama o servico da integracao."""
@@ -145,6 +151,7 @@ def bloco(
     p = slug
     resumo = RESUMO.replace("SLUG", p)
     nota_banho = NOTA_BANHO.replace("SLUG", p)
+    resumo_desenho = RESUMO_DESENHO.replace("SLUG", p)
 
     ajustes = [
         _ent(f"number.{p}_meta_agua", "Meta base (ml)", "mdi:target"),
@@ -200,8 +207,7 @@ def bloco(
                 _ent(f"sensor.{p}_folgas_usadas_semana", "Folgas esta semana", "mdi:calendar-check"),
             ]
         ),
-        {"type": "heading", "heading": "Estudo", "icon": "mdi:book-open-variant"},
-        _entidades([_ent(f"select.{p}_estudo_area", "Área", "mdi:shape")]),
+        {"type": "heading", "heading": "Estudo", "icon": "mdi:book-open-variant"},        _entidades([_ent(f"select.{p}_estudo_area", "Área", "mdi:shape")]),
         _grade(
             _botao(
                 "Comecei", "mdi:play-circle-outline", acao("estudo_registrar"), p,
@@ -213,6 +219,15 @@ def bloco(
             "type": "markdown",
             "content": "{{ states('sensor.%s_estudo_relatorio') }}" % p,
         },
+        {"type": "heading", "heading": "Desenho", "icon": "mdi:palette"},
+        _grade(
+            _botao("Comecei a desenhar", "mdi:palette", acao("desenho_iniciar"), p),
+            _botao("Parei de desenhar", "mdi:stop", acao("desenho_encerrar"), p),
+        ),
+        {"type": "markdown", "content": resumo_desenho},
+        _entidades(
+            [_ent(f"datetime.{p}_desenho_ultima", "Último desenho", "mdi:palette-outline")]
+        ),
         {"type": "heading", "heading": "Banho", "icon": "mdi:shower"},
         _grade(
             _botao("Entrei no banho", "mdi:shower-head", acao("banho_iniciar"), p),

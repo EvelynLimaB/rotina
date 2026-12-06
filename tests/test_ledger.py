@@ -39,6 +39,22 @@ END:VEVENT
 END:VCALENDAR
 """
 
+RESUMO_ICS = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:d
+DTSTART:20261205T120000Z
+DTEND:20261205T120000Z
+SUMMARY:Resumo: desenho — 2 h 10
+END:VEVENT
+BEGIN:VEVENT
+UID:e
+DTSTART:20261205T140000Z
+DTEND:20261205T150000Z
+SUMMARY:Desenho
+END:VEVENT
+END:VCALENDAR
+"""
+
 
 class TestParse(unittest.TestCase):
     def test_le_dois_eventos(self):
@@ -71,6 +87,13 @@ class TestResumo(unittest.TestCase):
         self.assertEqual(r["semanas"][0]["semana"], "2026-W49")
         self.assertEqual(r["semanas"][0]["sessoes"], 2)
         self.assertEqual(r["semanas"][0]["areas"]["rust"], 1)
+
+    def test_resumo_de_desenho_nao_conta_como_sessao(self):
+        r = resumo(parse_ics(RESUMO_ICS), "teste")
+        self.assertEqual(r["eventos"], 2)
+        self.assertNotIn("resumo", r["dominios"])
+        self.assertEqual(r["dominios"]["desenho"]["sessoes"], 1)
+        self.assertEqual(r["dominios"]["desenho"]["minutos"], 60)
 
     def test_intervalo_entre_dias(self):
         eventos = parse_ics(ICS)

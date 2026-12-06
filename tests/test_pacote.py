@@ -41,15 +41,18 @@ class TestHelpers(unittest.TestCase):
         assert set(dados["input_datetime"]) == {
             "eve_inicio_dia",
             "eve_hora_banho",
+            "eve_desenho_resumo",
             "lara_inicio_dia",
             "lara_hora_banho",
+            "lara_desenho_resumo",
         }
         self.assertEqual(dados["input_datetime"]["lara_inicio_dia"]["initial"], "04:00:00")
         self.assertEqual(dados["input_datetime"]["lara_hora_banho"]["initial"], "21:00:00")
 
-    def test_sem_aviso_nenhuma_automacao(self):
+    def test_sem_aviso_so_o_resumo_do_desenho(self):
         dados = gerar([{"slug": "lara", "nome": "Lara", "notify": None}])
-        self.assertNotIn("automation", dados)
+        ids = [a["id"] for a in dados["automation"]]
+        self.assertEqual(ids, ["rotina_lara_desenho_resumo"])
         self.assertNotIn("input_number", dados)
 
 
@@ -62,7 +65,9 @@ class TestAutomacoes(unittest.TestCase):
         self.assertIn("rotina_eve_lembrete_agua", self.ids)
         self.assertIn("rotina_eve_lembrete_banho", self.ids)
         self.assertIn("rotina_eve_lembrete_cabelo", self.ids)
-        self.assertFalse(any(i.startswith("rotina_lara_") for i in self.ids))
+        self.assertFalse(
+            any(i.startswith("rotina_lara_") and "desenho" not in i for i in self.ids)
+        )
 
     def test_ids_unicos(self):
         self.assertEqual(len(self.ids), len(set(self.ids)))
