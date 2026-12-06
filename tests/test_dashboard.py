@@ -74,7 +74,8 @@ class TestBloco(unittest.TestCase):
         cards = bloco(**PESSOAS[0])["cards"]
         self.assertEqual(cards[0]["heading"], "Eve")
         self.assertEqual(cards[0]["heading_style"], "title")
-        self.assertEqual(cards[2]["cards"][0]["tap_action"]["data"]["pessoa"], "eve")
+        primeira_grade = next(c for c in cards if c["type"] == "grid")
+        self.assertEqual(primeira_grade["cards"][0]["tap_action"]["data"]["pessoa"], "eve")
 
     def test_areas_do_proprio_perfil(self):
         eve = bloco(**PESSOAS[0])
@@ -103,28 +104,39 @@ class TestBloco(unittest.TestCase):
         self.assertIn("number.eve_estudo_area_godot_total", total)
 
     def test_hora_banho_so_quando_o_helper_existe(self):
-        # o cartao de banho e o ultimo do bloco
-        com = entidades(bloco(**PESSOAS[0])["cards"][-1])
-        sem = entidades(bloco(**PESSOAS[1])["cards"][-1])
+        com = entidades(cartao(bloco(**PESSOAS[0])["cards"], "entities", "Ajustes"))
+        sem = entidades(cartao(bloco(**PESSOAS[1])["cards"], "entities", "Ajustes"))
         self.assertIn("input_datetime.eve_hora_banho", com)
         self.assertNotIn("input_datetime.lara_hora_banho", sem)
 
     def test_markdown_aponta_para_o_relatorio_da_pessoa(self):
-        markdown = cartao(bloco(**PESSOAS[1])["cards"], "markdown")
-        self.assertEqual(
-            markdown["content"], "{{ states('sensor.lara_estudo_relatorio') }}"
-        )
+        markdowns = [c for c in bloco(**PESSOAS[1])["cards"] if c["type"] == "markdown"]
+        relatorio = next(m for m in markdowns if "estudo_relatorio" in m["content"])
+        self.assertIn("sensor.lara_estudo_relatorio", relatorio["content"])
+
+    def test_resumo_mostra_estado_aberto(self):
+        markdowns = [c for c in bloco(**PESSOAS[0])["cards"] if c["type"] == "markdown"]
+        resumo = markdowns[0]["content"]
+        self.assertIn("datetime.eve_banho_inicio", resumo)
+        self.assertIn("datetime.eve_estudo_inicio", resumo)
+
+    def test_banho_rapido_diz_o_que_faz(self):
+        markdowns = [c for c in bloco(**PESSOAS[0])["cards"] if c["type"] == "markdown"]
+        nota = next(m for m in markdowns if "Banho rápido" in m["content"])
+        self.assertIn("terminou agora", nota["content"])
+        self.assertIn("duracao_banho", nota["content"])
 
     def test_banho_tem_os_quatro_botoes(self):
-        botoes = cartao(bloco(**PESSOAS[0])["cards"], "grid")["cards"]
-        nomes = {b["name"] for b in botoes}
-        self.assertEqual(nomes, {"+ 1 copo", "Desfazer"})
         grades = [c for c in bloco(**PESSOAS[0])["cards"] if c["type"] == "grid"]
         self.assertEqual(len(grades), 4)
+        self.assertEqual(
+            {b["name"] for b in grades[0]["cards"]},
+            {"Bebi um copo", "Desfazer copo"},
+        )
         banho = {b["name"] for b in grades[3]["cards"]}
         self.assertEqual(
             banho,
-            {"Entrei no banho", "Saí do banho", "Lavei o cabelo", "Banho agora"},
+            {"Entrei no banho", "Saí do banho", "Banho rápido", "Lavei o cabelo"},
         )
 
 

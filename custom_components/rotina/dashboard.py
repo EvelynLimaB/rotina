@@ -37,6 +37,33 @@ SCRIPT_DA_CASA = {
 ACOES = tuple(SCRIPT_DA_CASA)
 
 
+RESUMO = """{%- set v = ['unknown', 'unavailable', 'none', ''] -%}
+{%- set ua = states('datetime.SLUG_ultima_agua') -%}
+{%- set ud = states('datetime.SLUG_ultima_escovada') -%}
+{%- set ub = states('datetime.SLUG_ultimo_banho') -%}
+Água: {{ 'sem registro' if ua in v else as_timestamp(ua) | timestamp_custom('%H:%M') }} · Dente: {{ 'sem registro' if ud in v else as_timestamp(ud) | timestamp_custom('%d/%m') }} · Banho: {{ 'sem registro' if ub in v else as_timestamp(ub) | timestamp_custom('%d/%m') }}
+{%- set bi = states('datetime.SLUG_banho_inicio') -%}
+{%- if bi not in v and not bi.startswith('1970') -%}
+{%- set bm = ((as_timestamp(now()) - as_timestamp(bi)) / 60) | int -%}
+{%- if bm <= 180 %}{{ '\n\n**Banho em andamento** desde ' ~ (as_timestamp(bi) | timestamp_custom('%H:%M')) }}
+{%- else %}{{ '\n\n**Banho aberto** desde ' ~ (as_timestamp(bi) | timestamp_custom('%d/%m %H:%M')) ~ ' — *Saí do banho* fecha com a duração padrão.' }}
+{%- endif -%}
+{%- endif -%}
+{%- set ei = states('datetime.SLUG_estudo_inicio') -%}
+{%- if ei not in v and not ei.startswith('1970') -%}
+{%- set em = ((as_timestamp(now()) - as_timestamp(ei)) / 60) | int -%}
+{%- if em <= 600 %}{{ '\n\n**Estudo em andamento** desde ' ~ (as_timestamp(ei) | timestamp_custom('%H:%M')) }}
+{%- else %}{{ '\n\n**Estudo aberto** desde ' ~ (as_timestamp(ei) | timestamp_custom('%d/%m %H:%M')) ~ ' — *Terminei* fecha a sessão.' }}
+{%- endif -%}
+{%- endif -%}"""
+
+NOTA_BANHO = (
+    "**Banho rápido** registra um banho que **terminou agora**, com "
+    "{{ states('number.SLUG_duracao_banho') | int }} min — não abre cronômetro. "
+    "Para medir a duração de verdade, use *Entrei no banho* e *Saí do banho*."
+)
+
+
 def acao_padrao(nome: str) -> str:
     """Sem script da casa, o botao chama o servico da integracao."""
     return f"rotina.{nome}"
@@ -99,49 +126,42 @@ def bloco(
     script (a logica local), senao `rotina.<nome>` (a integracao).
     """
     p = slug
-    banho = [
-        _ent(f"datetime.{p}_ultimo_banho", "Último banho"),
-        _ent(f"datetime.{p}_ultimo_cabelo", "Último cabelo"),
-        _ent(f"number.{p}_duracao_banho", "Duração (min)"),
+    resumo = RESUMO.replace("SLUG", p)
+    nota_banho = NOTA_BANHO.replace("SLUG", p)
+
+    ajustes = [
+        _ent(f"number.{p}_meta_agua", "Meta base (ml)"),
+        _ent(f"number.{p}_agua_copo", "Tamanho do copo (ml)"),
+        _ent(f"number.{p}_intervalo_cabelo", "Intervalo do cabelo (dias)"),
     ]
     if hora_banho:
-        banho.append(_ent(f"input_datetime.{p}_hora_banho", "Horário do banho"))
-    banho.append(_ent(f"number.{p}_intervalo_cabelo", "Intervalo do cabelo (dias)"))
+        ajustes.append(_ent(f"input_datetime.{p}_hora_banho", "Horário do banho"))
 
     cards: list[dict[str, Any]] = [
         {"type": "heading", "heading": nome, "heading_style": "title"},
+        {"type": "heading", "heading": "Agora"},
+        {"type": "markdown", "content": resumo},
         {"type": "heading", "heading": "Água"},
         _grade(
-            _botao("+ 1 copo", "mdi:cup-water", acao("agua_registrar"), p),
-            _botao("Desfazer", "mdi:undo", acao("agua_desfazer"), p),
+            _botao("Bebi um copo", "mdi:cup-water", acao("agua_registrar"), p),
+            _botao("Desfazer copo", "mdi:undo", acao("agua_desfazer"), p),
         ),
         _entidades(
             [
                 _ent(f"sensor.{p}_agua_hoje", "Hoje"),
                 _ent(f"sensor.{p}_meta_agua_hoje", "Meta de hoje"),
-                _ent(f"number.{p}_meta_agua", "Base"),
-                _ent(f"number.{p}_agua_copo", "Copo"),
-                _ent(f"datetime.{p}_agua_dia", "Dia"),
             ]
         ),
-        {
-            "type": "history-graph",
-            "title": "Últimos 7 dias",
-            "hours_to_show": 168,
-            "entities": [{"entity": f"sensor.{p}_agua_hoje"}],
-        },
         {"type": "heading", "heading": "Dente"},
         _grade(
             _botao("Escovei", "mdi:toothbrush", acao("dente_escovar"), p),
-            _botao("Desfazer", "mdi:undo", acao("dente_desfazer"), p),
+            _botao("Desfazer escovação", "mdi:undo", acao("dente_desfazer"), p),
         ),
         _entidades(
             [
                 _ent(f"sensor.{p}_dente_hoje", "Hoje"),
-                _ent(f"datetime.{p}_ultima_escovada", "Última escovada"),
                 _ent(f"sensor.{p}_corrente_dente", "Corrente"),
                 _ent(f"sensor.{p}_recorde_dente", "Recorde"),
-                _ent(f"sensor.{p}_recuperacao_dente", "Última recuperação"),
                 _ent(f"sensor.{p}_folgas_usadas_semana", "Folgas esta semana"),
             ]
         ),
@@ -154,6 +174,32 @@ def bloco(
         {
             "type": "markdown",
             "content": "{{ states('sensor.%s_estudo_relatorio') }}" % p,
+        },
+        {"type": "heading", "heading": "Banho"},
+        _grade(
+            _botao("Entrei no banho", "mdi:shower-head", acao("banho_iniciar"), p),
+            _botao("Saí do banho", "mdi:shower", acao("banho_encerrar"), p),
+            _botao("Banho rápido", "mdi:water-sync", acao("banho_registrar"), p),
+            _botao("Lavei o cabelo", "mdi:shampoo", acao("cabelo_registrar"), p),
+        ),
+        {"type": "markdown", "content": nota_banho},
+        _entidades(
+            [
+                _ent(f"datetime.{p}_ultimo_banho", "Último banho"),
+                _ent(f"datetime.{p}_ultimo_cabelo", "Último cabelo"),
+            ]
+        ),
+        {"type": "heading", "heading": "Ajustes"},
+        _entidades(ajustes, "Ajustes"),
+        {"type": "heading", "heading": "Histórico"},
+        {
+            "type": "history-graph",
+            "title": "Últimos 7 dias",
+            "hours_to_show": 168,
+            "entities": [
+                {"entity": f"sensor.{p}_agua_hoje"},
+                {"entity": f"sensor.{p}_dente_hoje"},
+            ],
         },
         _entidades(
             [_ent(f"sensor.{p}_estudo_total", "Total")]
@@ -171,14 +217,6 @@ def bloco(
             ],
             "Esta semana",
         ),
-        {"type": "heading", "heading": "Banho"},
-        _grade(
-            _botao("Entrei no banho", "mdi:shower-head", acao("banho_iniciar"), p),
-            _botao("Saí do banho", "mdi:shower", acao("banho_encerrar"), p),
-            _botao("Lavei o cabelo", "mdi:shampoo", acao("cabelo_registrar"), p),
-            _botao("Banho agora", "mdi:water-sync", acao("banho_registrar"), p),
-        ),
-        _entidades(banho),
     ]
 
     card: dict[str, Any] = {"type": "vertical-stack"}
