@@ -1,4 +1,4 @@
-{
+﻿{
   "domain": "rotina",
   "name": "Rotina",
   "after_dependencies": ["frontend", "lovelace"],
@@ -10,5 +10,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/EvelynLimaB/rotina/issues",
   "requirements": [],
-  "version": "0.1.5"
+  "version": "0.1.6"
 }

@@ -191,7 +191,39 @@ async def _atualiza_dashboard(
                 "rotina: %s tem edicao manual (sem o marcador) - nao foi tocado",
                 nome_arquivo,
             )
+
+    _avisa_pacotes(hass, pessoas, pacote_resultado)
     _registra_painel(hass)
+
+
+def _avisa_pacotes(
+    hass: HomeAssistant, pessoas: list[dict], resultado: str
+) -> None:
+    """Sem `homeassistant.packages`, o arquivo gerado e ignorado no boot.
+
+    O sinal observavel: o pacote ja existia (nada mudou agora) e mesmo assim os
+    helpers nao entraram no estado. Nao ha falso positivo na primeira gravacao.
+    """
+    if resultado != "igual":
+        return
+    faltando = [
+        p["slug"]
+        for p in pessoas
+        if hass.states.get(f"input_datetime.{p['slug']}_inicio_dia") is None
+    ]
+    if not faltando:
+        return
+    base = hass.data.setdefault(DOMAIN, {})
+    if base.get("aviso_packages"):
+        return
+    base["aviso_packages"] = True
+    _LOGGER.warning(
+        "rotina: %s existe mas os helpers de %s nao carregaram. Adicione "
+        "`homeassistant: {packages: !include_dir_named packages}` ao "
+        "configuration.yaml e reinicie",
+        PACOTE,
+        ", ".join(faltando),
+    )
 
 
 async def _reconfigura(hass: HomeAssistant, entry: ConfigEntry) -> None:
