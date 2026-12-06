@@ -162,3 +162,26 @@ async def test_nome_vazio_recusado(hass: HomeAssistant):
     resultado = await _tenta(hass, "ok", "   ")
     assert resultado["type"] == "form"
     assert "nome" in resultado["errors"]
+
+
+async def test_agua_respeita_piso_e_teto(hass: HomeAssistant):
+    """O ml chega cru pela API: nao pode afundar nem estourar o teto da entidade."""
+    await _cria(hass)
+    await hass.services.async_call(
+        DOMAIN, "agua_registrar", {"pessoa": "teste", "ml": 210}, blocking=True
+    )
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": "number.teste_agua_hoje", "value": 7500},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        DOMAIN, "agua_registrar", {"pessoa": "teste", "ml": 1000}, blocking=True
+    )
+    assert hass.states.get("number.teste_agua_hoje").state == "8000.0"
+
+    await hass.services.async_call(
+        DOMAIN, "agua_registrar", {"pessoa": "teste", "ml": -500}, blocking=True
+    )
+    assert hass.states.get("number.teste_agua_hoje").state == "8000.0"

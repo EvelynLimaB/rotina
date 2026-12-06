@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import DOMAIN, NUMBERS
 from .logic import (
     areas_de_chaves,
     decidir_corrente,
@@ -167,6 +167,12 @@ async def _espelhar(hass, slug, resumo, dur, uid=None, inicio_ts=None, fim_ts=No
 async def _agua_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
     d = _dados(hass, call.data["pessoa"])
     copo = call.data.get("ml") or _num(d, "agua_copo") or 210
+    try:
+        copo = float(copo)
+    except (TypeError, ValueError):
+        raise ServiceValidationError("ml precisa ser um numero") from None
+    # selector do services.yaml e dica de UI: o que chega pela API e cru
+    copo = max(0.0, min(copo, float(NUMBERS["agua_copo"]["max"])))
     agora = dt_util.now()
     h, m = _hora(hass, call.data["pessoa"], "inicio_dia", (4, 0))
     dia, _ = _dia_logico(agora, h, m)
@@ -174,6 +180,7 @@ async def _agua_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
     anterior = _dt(d, "agua_dia")
     atual = _num(d, "agua_hoje")
     novo = novo_agua(copo, atual, anterior.date() if anterior else None, dia)
+    novo = max(0.0, min(novo, float(NUMBERS["agua_hoje"]["max"])))
 
     await _set_num(d, "agua_hoje", novo)
     await _set_dt(d, "agua_dia", datetime.combine(dia, time.min, tzinfo=agora.tzinfo))

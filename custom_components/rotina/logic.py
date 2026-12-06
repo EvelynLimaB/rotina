@@ -5,10 +5,14 @@ from datetime import date, datetime, timedelta
 
 
 def dia_logico(agora: datetime, hora: int, minuto: int) -> tuple[date, datetime]:
-    """Dia a que um toque pertence, com corte configuravel (ex: 04:00)."""
+    """Dia a que um toque pertence, com corte configuravel (ex: 04:00).
+
+    O corte devolvido e sempre <= agora. Sem isso, entre 00:00 e a hora de corte
+    o corte ficava no futuro e todo toque era tratado como "primeiro do dia".
+    """
     corte = agora.replace(hour=hora, minute=minuto, second=0, microsecond=0)
     if agora < corte:
-        return (agora - timedelta(days=1)).date(), corte
+        return (agora - timedelta(days=1)).date(), corte - timedelta(days=1)
     return agora.date(), corte
 
 

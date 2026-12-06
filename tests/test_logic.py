@@ -32,6 +32,14 @@ class TestDiaLogico(unittest.TestCase):
         dia, _ = dia_logico(agora, 4, 0)
         self.assertEqual(dia, date(2026, 12, 5))
 
+    def test_corte_nunca_fica_no_futuro(self):
+        """Entre 00:00 e o corte, o corte devolvido era o de hoje (no futuro),
+        e todo toque virava 'primeiro do dia'."""
+        agora = datetime(2026, 12, 5, 3, 0)
+        dia, corte = dia_logico(agora, 4, 0)
+        self.assertLessEqual(corte, agora)
+        self.assertEqual(corte.date(), dia)
+
 
 class TestAgua(unittest.TestCase):
     def test_primeiro_copo_do_dia_zera(self):
