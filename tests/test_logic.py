@@ -131,6 +131,10 @@ class TestFronteirasSessao(unittest.TestCase):
         inicio = datetime(2026, 12, 5, 8, 0)
         self.assertEqual(minutos_sessao(inicio, inicio), 0)
 
+    def test_um_minuto(self):
+        inicio = datetime(2026, 12, 5, 8, 0)
+        self.assertEqual(minutos_sessao(inicio, inicio + timedelta(minutes=1)), 1)
+
     def test_negativo_vale_zero(self):
         inicio = datetime(2026, 12, 5, 8, 0)
         self.assertEqual(minutos_sessao(inicio, inicio - timedelta(minutes=1)), 0)
@@ -158,6 +162,15 @@ class TestFronteirasCorrente(unittest.TestCase):
     def test_recorde_acompanha_a_corrente(self):
         _, _, recorde, _ = decidir_corrente(12, 10, 0, 0)
         self.assertEqual(recorde, 13)
+
+    def test_lacuna_zero_com_folgas_esgotadas(self):
+        """Com 2 folgas usadas, 1 - usadas e negativo: lacuna 0 nao quebra."""
+        nova, folgas, _, quebrou = decidir_corrente(5, 10, 2, 0)
+        self.assertEqual((nova, folgas, quebrou), (6, 2, False))
+
+    def test_folgas_esgotadas_quebram_com_um_dia(self):
+        nova, folgas, _, quebrou = decidir_corrente(5, 10, 2, 1)
+        self.assertEqual((nova, folgas, quebrou), (1, 2, True))
 
 
 if __name__ == "__main__":
