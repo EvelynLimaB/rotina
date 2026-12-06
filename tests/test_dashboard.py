@@ -140,6 +140,44 @@ class TestBloco(unittest.TestCase):
         )
 
 
+class TestIcones(unittest.TestCase):
+    def test_todo_heading_tem_icone(self):
+        for card in bloco(**PESSOAS[0])["cards"]:
+            if card["type"] == "heading":
+                self.assertTrue(
+                    card.get("icon", "").startswith("mdi:"),
+                    f"heading sem icone: {card['heading']}",
+                )
+
+    def test_toda_linha_de_entidade_tem_icone(self):
+        for card in bloco(**PESSOAS[0])["cards"]:
+            if card["type"] != "entities":
+                continue
+            for linha in card["entities"]:
+                self.assertTrue(
+                    linha.get("icon", "").startswith("mdi:"),
+                    f"linha sem icone: {linha['entity']}",
+                )
+
+    def test_todo_botao_tem_icone(self):
+        for card in bloco(**PESSOAS[0])["cards"]:
+            for botao in card.get("cards", []) if card["type"] == "grid" else []:
+                self.assertTrue(botao.get("icon", "").startswith("mdi:"))
+
+    def test_botoes_principais_mostram_estado(self):
+        grades = [c for c in bloco(**PESSOAS[0])["cards"] if c["type"] == "grid"]
+        for indice, botao in ((0, 0), (1, 0), (2, 0)):
+            principal = grades[indice]["cards"][botao]
+            self.assertTrue(principal.get("show_state"), principal["name"])
+            self.assertTrue(principal.get("entity", "").startswith(("sensor.", "number.")))
+
+    def test_desfazer_pede_confirmacao(self):
+        grades = [c for c in bloco(**PESSOAS[0])["cards"] if c["type"] == "grid"]
+        for grade in (grades[0], grades[1]):
+            desfazer = grade["cards"][1]
+            self.assertIn("confirmation", desfazer, desfazer["name"])
+
+
 class TestAcao(unittest.TestCase):
     def servicos(self, cards):
         return {

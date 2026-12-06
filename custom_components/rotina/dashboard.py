@@ -73,18 +73,32 @@ def rotulo(area: str) -> str:
     return area.replace("_", " ").strip().capitalize()
 
 
-def _botao(nome: str, icone: str, acao: str, slug: str) -> dict[str, Any]:
-    return {
+def _botao(
+    nome: str,
+    icone: str,
+    acao: str,
+    slug: str,
+    entidade: str | None = None,
+    confirmar: str | None = None,
+) -> dict[str, Any]:
+    card: dict[str, Any] = {
         "type": "button",
         "name": nome,
         "icon": icone,
         "icon_height": "60px",
-        "tap_action": {
-            "action": "perform-action",
-            "perform_action": acao,
-            "data": {"pessoa": slug},
-        },
     }
+    if entidade:
+        # mostra o valor atual no proprio botao: menos olhar para a linha de baixo
+        card["entity"] = entidade
+        card["show_state"] = True
+    if confirmar:
+        card["confirmation"] = {"text": confirmar}
+    card["tap_action"] = {
+        "action": "perform-action",
+        "perform_action": acao,
+        "data": {"pessoa": slug},
+    }
+    return card
 
 
 def _grade(*botoes: dict[str, Any]) -> dict[str, Any]:
@@ -104,8 +118,11 @@ def _entidades(
     return card
 
 
-def _ent(entity: str, nome: str) -> dict[str, str]:
-    return {"entity": entity, "name": nome}
+def _ent(entity: str, nome: str, icone: str | None = None) -> dict[str, str]:
+    linha = {"entity": entity, "name": nome}
+    if icone:
+        linha["icon"] = icone
+    return linha
 
 
 def bloco(
@@ -130,89 +147,110 @@ def bloco(
     nota_banho = NOTA_BANHO.replace("SLUG", p)
 
     ajustes = [
-        _ent(f"number.{p}_meta_agua", "Meta base (ml)"),
-        _ent(f"number.{p}_agua_copo", "Tamanho do copo (ml)"),
-        _ent(f"number.{p}_intervalo_cabelo", "Intervalo do cabelo (dias)"),
+        _ent(f"number.{p}_meta_agua", "Meta base (ml)", "mdi:target"),
+        _ent(f"number.{p}_agua_copo", "Tamanho do copo (ml)", "mdi:cup"),
+        _ent(f"number.{p}_intervalo_cabelo", "Intervalo do cabelo (dias)", "mdi:calendar-range"),
     ]
     if hora_banho:
-        ajustes.append(_ent(f"input_datetime.{p}_hora_banho", "Horário do banho"))
+        ajustes.append(
+            _ent(
+                f"input_datetime.{p}_hora_banho",
+                "Horário do banho",
+                "mdi:clock-time-four-outline",
+            )
+        )
 
     cards: list[dict[str, Any]] = [
-        {"type": "heading", "heading": nome, "heading_style": "title"},
-        {"type": "heading", "heading": "Agora"},
+        {"type": "heading", "heading": nome, "heading_style": "title", "icon": "mdi:account"},
+        {"type": "heading", "heading": "Agora", "icon": "mdi:clock-outline"},
         {"type": "markdown", "content": resumo},
-        {"type": "heading", "heading": "Água"},
+        {"type": "heading", "heading": "Água", "icon": "mdi:water"},
         _grade(
-            _botao("Bebi um copo", "mdi:cup-water", acao("agua_registrar"), p),
-            _botao("Desfazer copo", "mdi:undo", acao("agua_desfazer"), p),
+            _botao(
+                "Bebi um copo", "mdi:cup-water", acao("agua_registrar"), p,
+                entidade=f"sensor.{p}_agua_hoje",
+            ),
+            _botao(
+                "Desfazer copo", "mdi:undo", acao("agua_desfazer"), p,
+                confirmar="Desfazer o último copo?",
+            ),
         ),
         _entidades(
             [
-                _ent(f"sensor.{p}_agua_hoje", "Hoje"),
-                _ent(f"sensor.{p}_meta_agua_hoje", "Meta de hoje"),
+                _ent(f"sensor.{p}_agua_hoje", "Hoje", "mdi:cup-water"),
+                _ent(f"sensor.{p}_meta_agua_hoje", "Meta de hoje", "mdi:target"),
             ]
         ),
-        {"type": "heading", "heading": "Dente"},
+        {"type": "heading", "heading": "Dente", "icon": "mdi:tooth"},
         _grade(
-            _botao("Escovei", "mdi:toothbrush", acao("dente_escovar"), p),
-            _botao("Desfazer escovação", "mdi:undo", acao("dente_desfazer"), p),
+            _botao(
+                "Escovei", "mdi:toothbrush", acao("dente_escovar"), p,
+                entidade=f"sensor.{p}_dente_hoje",
+            ),
+            _botao(
+                "Desfazer escovação", "mdi:undo", acao("dente_desfazer"), p,
+                confirmar="Desfazer a última escovação?",
+            ),
         ),
         _entidades(
             [
-                _ent(f"sensor.{p}_dente_hoje", "Hoje"),
-                _ent(f"sensor.{p}_corrente_dente", "Corrente"),
-                _ent(f"sensor.{p}_recorde_dente", "Recorde"),
-                _ent(f"sensor.{p}_folgas_usadas_semana", "Folgas esta semana"),
+                _ent(f"sensor.{p}_dente_hoje", "Hoje", "mdi:toothbrush"),
+                _ent(f"sensor.{p}_corrente_dente", "Corrente", "mdi:fire"),
+                _ent(f"sensor.{p}_recorde_dente", "Recorde", "mdi:trophy"),
+                _ent(f"sensor.{p}_folgas_usadas_semana", "Folgas esta semana", "mdi:calendar-check"),
             ]
         ),
-        {"type": "heading", "heading": "Estudo"},
-        _entidades([_ent(f"select.{p}_estudo_area", "Área")]),
+        {"type": "heading", "heading": "Estudo", "icon": "mdi:book-open-variant"},
+        _entidades([_ent(f"select.{p}_estudo_area", "Área", "mdi:shape")]),
         _grade(
-            _botao("Comecei", "mdi:book-open-variant", acao("estudo_registrar"), p),
-            _botao("Terminei", "mdi:timer-check-outline", acao("estudo_encerrar"), p),
+            _botao(
+                "Comecei", "mdi:play-circle-outline", acao("estudo_registrar"), p,
+                entidade=f"sensor.{p}_estudo_semana",
+            ),
+            _botao("Terminei", "mdi:stop-circle-outline", acao("estudo_encerrar"), p),
         ),
         {
             "type": "markdown",
             "content": "{{ states('sensor.%s_estudo_relatorio') }}" % p,
         },
-        {"type": "heading", "heading": "Banho"},
+        {"type": "heading", "heading": "Banho", "icon": "mdi:shower"},
         _grade(
             _botao("Entrei no banho", "mdi:shower-head", acao("banho_iniciar"), p),
             _botao("Saí do banho", "mdi:shower", acao("banho_encerrar"), p),
             _botao("Banho rápido", "mdi:water-sync", acao("banho_registrar"), p),
-            _botao("Lavei o cabelo", "mdi:shampoo", acao("cabelo_registrar"), p),
+            _botao("Lavei o cabelo", "mdi:hair-dryer", acao("cabelo_registrar"), p),
         ),
         {"type": "markdown", "content": nota_banho},
         _entidades(
             [
-                _ent(f"datetime.{p}_ultimo_banho", "Último banho"),
-                _ent(f"datetime.{p}_ultimo_cabelo", "Último cabelo"),
+                _ent(f"datetime.{p}_ultimo_banho", "Último banho", "mdi:shower"),
+                _ent(f"datetime.{p}_ultimo_cabelo", "Último cabelo", "mdi:hair-dryer"),
             ]
         ),
-        {"type": "heading", "heading": "Ajustes"},
+        {"type": "heading", "heading": "Ajustes", "icon": "mdi:tune-variant"},
         _entidades(ajustes, "Ajustes"),
-        {"type": "heading", "heading": "Histórico"},
+        {"type": "heading", "heading": "Histórico", "icon": "mdi:chart-line"},
         {
             "type": "history-graph",
             "title": "Últimos 7 dias",
             "hours_to_show": 168,
             "entities": [
-                {"entity": f"sensor.{p}_agua_hoje"},
-                {"entity": f"sensor.{p}_dente_hoje"},
+                {"entity": f"sensor.{p}_agua_hoje", "name": "Água (ml)"},
+                {"entity": f"sensor.{p}_dente_hoje", "name": "Escovações"},
             ],
         },
         _entidades(
-            [_ent(f"sensor.{p}_estudo_total", "Total")]
+            [_ent(f"sensor.{p}_estudo_total", "Total", "mdi:sigma")]
             + [
-                _ent(f"number.{p}_estudo_area_{a}_total", rotulo(a))
+                _ent(f"number.{p}_estudo_area_{a}_total", rotulo(a), "mdi:bookmark")
                 for a in areas
             ],
             "Acumulado (nunca diminui)",
         ),
         _entidades(
-            [_ent(f"sensor.{p}_estudo_semana", "Total")]
+            [_ent(f"sensor.{p}_estudo_semana", "Total", "mdi:sigma")]
             + [
-                _ent(f"number.{p}_estudo_area_{a}_semana", rotulo(a))
+                _ent(f"number.{p}_estudo_area_{a}_semana", rotulo(a), "mdi:bookmark-outline")
                 for a in areas
             ],
             "Esta semana",
