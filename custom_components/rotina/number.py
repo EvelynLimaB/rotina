@@ -39,6 +39,9 @@ class RotinaNumber(NumberEntity, RestoreEntity):
         self.chave = key
         slug = entry.data["slug"]
         self._attr_unique_id = f"{slug}_{key}"
+        # entity_id ancorado no slug: o nome do dispositivo pode ter espaco,
+        # acento ou apostrofo, e o id derivado dele quebraria dashboard e pacote.
+        self.entity_id = f"number.{slug}_{key}"
         self._attr_name = key.replace("_", " ")
         self._attr_native_min_value = spec["min"]
         self._attr_native_max_value = spec["max"]

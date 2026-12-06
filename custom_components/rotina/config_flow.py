@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import voluptuous as vol
 
 from homeassistant import config_entries
@@ -9,6 +11,9 @@ from homeassistant.data_entry_flow import FlowResult
 from .const import DOMAIN
 
 SEM = ""
+# o slug vira prefixo de todo entity_id; fora deste alfabeto, o Home Assistant
+# slugifica o id por conta propria e o dashboard gerado aponta para o nada.
+SLUG_VALIDO = re.compile(r"^[a-z0-9_]+$")
 
 
 async def _usuarios(hass: HomeAssistant) -> dict[str, str]:
@@ -38,22 +43,36 @@ class RotinaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input=None) -> FlowResult:
+        erros: dict[str, str] = {}
+
         if user_input is not None:
             slug = user_input["slug"].strip().lower().replace(" ", "_")
-            await self.async_set_unique_id(slug)
-            self._abort_if_unique_id_configured()
+            nome = user_input["nome"].strip()
 
-            areas = [a.strip() for a in user_input.get("areas", "livre").split(",") if a.strip()]
-            return self.async_create_entry(
-                title=user_input["nome"],
-                data={
-                    "slug": slug,
-                    "nome": user_input["nome"],
-                    "areas": areas or ["livre"],
-                    "user_id": user_input.get("user_id") or None,
-                    "notify": user_input.get("notify") or None,
-                },
-            )
+            if not nome:
+                erros["nome"] = "informe um nome"
+            if not SLUG_VALIDO.match(slug):
+                erros["slug"] = "use apenas letras minusculas, numeros e _"
+
+            if not erros:
+                await self.async_set_unique_id(slug)
+                self._abort_if_unique_id_configured()
+
+                areas = [
+                    a.strip()
+                    for a in user_input.get("areas", "livre").split(",")
+                    if a.strip()
+                ]
+                return self.async_create_entry(
+                    title=nome,
+                    data={
+                        "slug": slug,
+                        "nome": nome,
+                        "areas": areas or ["livre"],
+                        "user_id": user_input.get("user_id") or None,
+                        "notify": user_input.get("notify") or None,
+                    },
+                )
 
         return self.async_show_form(
             step_id="user",
@@ -70,6 +89,7 @@ class RotinaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     ),
                 }
             ),
+            errors=erros or None,
         )
 
     @staticmethod
@@ -98,12 +118,8 @@ class RotinaOptionsFlow(config_entries.OptionsFlow):
                 },
             )
 
-        dono = entry.options.get(
-            "user_id", entry.data.get("user_id", SEM)
-        ) or SEM
-        aparelho = entry.options.get(
-            "notify", entry.data.get("notify", SEM)
-        ) or SEM
+        dono = entry.options.get("user_id", entry.data.get("user_id", SEM)) or SEM
+        aparelho = entry.options.get("notify", entry.data.get("notify", SEM)) or SEM
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(

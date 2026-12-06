@@ -28,6 +28,7 @@ class RotinaSelect(SelectEntity, RestoreEntity):
     def __init__(self, entry: ConfigEntry, areas: list[str]) -> None:
         slug = entry.data["slug"]
         self._attr_unique_id = f"{slug}_estudo_area"
+        self.entity_id = f"select.{slug}_estudo_area"
         self._attr_options = list(areas)
         self._attr_current_option = areas[0] if areas else None
         self._attr_device_info = DeviceInfo(

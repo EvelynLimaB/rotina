@@ -33,6 +33,7 @@ class RotinaDateTime(DateTimeEntity, RestoreEntity):
         self.chave = key
         slug = entry.data["slug"]
         self._attr_unique_id = f"{slug}_{key}"
+        self.entity_id = f"datetime.{slug}_{key}"
         self._attr_name = key.replace("_", " ")
         self._attr_native_value = None
         self._attr_device_info = DeviceInfo(

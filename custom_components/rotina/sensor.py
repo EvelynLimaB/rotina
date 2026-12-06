@@ -43,6 +43,7 @@ class RotinaSensor(SensorEntity):
         slug = entry.data["slug"]
         self._slug = slug
         self._attr_unique_id = f"{slug}_{key}"
+        self.entity_id = f"sensor.{slug}_{key}"
         self._attr_name = key.replace("_", " ")
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, slug)},

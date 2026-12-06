@@ -123,3 +123,42 @@ async def test_remover_entry_remove_entidades(hass: HomeAssistant):
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get("number.teste_agua_hoje") is None
+
+
+async def test_entity_id_usa_slug_e_nao_o_nome(hass: HomeAssistant):
+    """O nome do dispositivo pode ter espaco; o entity_id nao pode depender dele."""
+    resultado = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    resultado = await hass.config_entries.flow.async_configure(
+        resultado["flow_id"],
+        {"slug": "maria", "nome": "Maria Silva", "areas": "livre"},
+    )
+    await hass.async_block_till_done()
+
+    assert resultado["type"] == "create_entry"
+    assert hass.states.get("number.maria_agua_hoje") is not None
+    assert hass.states.get("datetime.maria_ultima_agua") is not None
+    assert hass.states.get("select.maria_estudo_area") is not None
+    assert hass.states.get("number.maria_silva_agua_hoje") is None
+
+
+async def _tenta(hass: HomeAssistant, slug: str, nome: str):
+    resultado = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    return await hass.config_entries.flow.async_configure(
+        resultado["flow_id"], {"slug": slug, "nome": nome, "areas": "livre"}
+    )
+
+
+async def test_slug_invalido_recusado(hass: HomeAssistant):
+    resultado = await _tenta(hass, "o'neil", "O'Neil")
+    assert resultado["type"] == "form"
+    assert "slug" in resultado["errors"]
+
+
+async def test_nome_vazio_recusado(hass: HomeAssistant):
+    resultado = await _tenta(hass, "ok", "   ")
+    assert resultado["type"] == "form"
+    assert "nome" in resultado["errors"]
