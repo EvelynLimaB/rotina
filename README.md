@@ -68,17 +68,17 @@ semanas sem registro, e separa `semanas_com_estudo`.
 ## Testes
 
 ```bash
-python -m unittest discover -s tests -v   # unidade (55)
-pytest -q                                  # suite completa (65)
+python -m unittest discover -s tests -v   # unidade (57)
+pytest -q                                  # suite completa (67)
 ```
 
 - **17** de lógica pura: dia lógico, água, minutos, corrente com folga, áreas.
 - **8** do leitor: parse de iCalendar, linha continuada, semana, janela vazia.
 - **14** de política: percentil, teto/piso, escalonamento gradual, as três
   políticas de retomada (antiga, nova, exclui) e contagem de falha.
-- **16** do dashboard: bloco por pessoa, áreas do próprio perfil, helper de
-  banho opcional, visibilidade por usuário, YAML válido e preservação de
-  arquivo editado à mão.
+- **18** do dashboard: bloco por pessoa, áreas do próprio perfil, helper de
+  banho opcional, visibilidade por usuário, escolha entre `script.*` e
+  `rotina.*`, YAML válido e preservação de arquivo editado à mão.
 - **10** de integração com Home Assistant (`tests/ha_integration.py`, pytest
   + `pytest-homeassistant-custom-component`): entry, entidades, serviços, água,
   dente, estudo, área inválida, pessoa inexistente, options flow e remoção.
