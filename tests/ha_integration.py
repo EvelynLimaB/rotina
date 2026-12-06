@@ -164,7 +164,8 @@ async def test_nome_vazio_recusado(hass: HomeAssistant):
     assert "nome" in resultado["errors"]
 
 
-async def test_agua_respeita_piso_e_teto(hass: HomeAssistant):    """O ml chega cru pela API: nao pode afundar nem estourar o teto da entidade."""
+async def test_agua_respeita_piso_e_teto(hass: HomeAssistant):
+    """O ml chega cru pela API: nao pode afundar nem estourar o teto da entidade."""
     await _cria(hass)
     await hass.services.async_call(
         DOMAIN, "agua_registrar", {"pessoa": "teste", "ml": 210}, blocking=True
