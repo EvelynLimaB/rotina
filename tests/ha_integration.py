@@ -5,6 +5,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
 from custom_components.rotina.const import DOMAIN
+from custom_components.rotina import services as _svc
 
 
 async def _cria(hass: HomeAssistant, slug: str = "teste", areas: str = "livre,rust"):
@@ -187,9 +188,19 @@ async def test_agua_respeita_piso_e_teto(hass: HomeAssistant):
     assert hass.states.get("number.teste_agua_hoje").state == "8000.0"
 
 
-async def test_desenho_registrar_soma_e_e_idempotente(hass: HomeAssistant):
-    """Retry do coletor com o mesmo uid nao pode somar duas vezes."""
+async def test_desenho_registrar_soma_e_e_idempotente(hass: HomeAssistant, monkeypatch):
+    """Retry do coletor com o mesmo uid nao pode somar duas vezes.
+
+    O PUT do calendario e substituido por um stub: sem Radicale de verdade o
+    bloco e recusado (uid liberado, nada somado) e o teste mediria o ambiente,
+    nao a idempotencia.
+    """
     await _cria(hass)
+
+    async def _espelhar_falso(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(_svc, "_espelhar", _espelhar_falso)
 
     async def chama(dados):
         await hass.services.async_call(DOMAIN, "desenho_registrar", dados, blocking=True)

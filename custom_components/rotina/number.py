@@ -8,6 +8,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import AREA_NUMBERS, DOMAIN, NUMBERS
+from .push import empurrar_sensores
 
 
 async def async_setup_entry(
@@ -37,6 +38,7 @@ class RotinaNumber(NumberEntity, RestoreEntity):
 
     def __init__(self, entry: ConfigEntry, key: str, spec: dict) -> None:
         self.chave = key
+        self._entry_id = entry.entry_id
         slug = entry.data["slug"]
         self._attr_unique_id = f"{slug}_{key}"
         # entity_id ancorado no slug: o nome do dispositivo pode ter espaco,
@@ -64,6 +66,11 @@ class RotinaNumber(NumberEntity, RestoreEntity):
             except (TypeError, ValueError):
                 pass
 
+    @property
+    def _dados(self) -> dict:
+        return self.hass.data[DOMAIN]["entries"][self._entry_id]
+
     async def async_set_native_value(self, value: float) -> None:
         self._attr_native_value = value
         self.async_write_ha_state()
+        empurrar_sensores(self.hass, self._dados)

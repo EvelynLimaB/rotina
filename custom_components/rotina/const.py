@@ -14,13 +14,14 @@ NUMBERS = {
     "duracao_banho": {"name": "duracao do banho", "min": 1, "max": 180, "step": 1, "unit": "min", "initial": 25},
     "intervalo_cabelo": {"name": "intervalo do cabelo", "min": 1, "max": 14, "step": 1, "unit": "dias", "initial": 2},
     "estudo_minutos_semana": {"name": "minutos de estudo na semana", "min": 0, "max": 99999, "step": 1, "unit": "min", "initial": 0},
-    "desenho_minutos_hoje": {"name": "minutos de desenho hoje", "min": 0, "max": 1440, "step": 1, "unit": "min", "initial": 0},
+    "desenho_minutos_hoje": {"name": "minutos de desenho hoje", "min": 0, "max": 1440, "step": 0.1, "unit": "min", "initial": 0},
 }
 
 TEXTS = {
     "ultimo_evento_banho": "ultimo evento de banho",
     "estudo_area_ativa": "area de estudo ativa",
     "desenho_uids": "uids de desenho ja aplicados",
+    "desenho_sessao": "sessao de desenho aberta",
 }
 
 DATETIMES = {

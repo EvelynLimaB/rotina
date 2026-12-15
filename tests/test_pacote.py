@@ -52,7 +52,9 @@ class TestHelpers(unittest.TestCase):
     def test_sem_aviso_so_o_resumo_do_desenho(self):
         dados = gerar([{"slug": "lara", "nome": "Lara", "notify": None}])
         ids = [a["id"] for a in dados["automation"]]
-        self.assertEqual(ids, ["rotina_lara_desenho_resumo"])
+        self.assertEqual(
+            ids, ["rotina_lara_desenho_resumo", "rotina_lara_desenho_webhook"]
+        )
         self.assertNotIn("input_number", dados)
 
 
@@ -104,7 +106,14 @@ class TestAutomacoes(unittest.TestCase):
         dash = u.module_from_spec(spec)
         spec.loader.exec_module(dash)
 
-        dados = gerar(PESSOAS, lambda n: f"script.{dash.SCRIPT_DA_CASA[n]}")
+        dados = gerar(
+            PESSOAS,
+            lambda n: (
+                f"script.{dash.SCRIPT_DA_CASA[n]}"
+                if n in dash.SCRIPT_DA_CASA
+                else f"rotina.{n}"
+            ),
+        )
         tratador = next(
             a for a in dados["automation"] if a["id"] == "rotina_acao_notificacao"
         )

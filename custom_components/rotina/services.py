@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import base64
+import hashlib
+import json
+import logging
 import urllib.request
 import uuid
 from datetime import datetime, time, timedelta, timezone
@@ -21,17 +25,37 @@ from .logic import (
     novo_agua,
 )
 
+_LOGGER = logging.getLogger(__name__)
+
 BASE_SCHEMA = vol.Schema({vol.Required("pessoa"): str})
 ML_SCHEMA = BASE_SCHEMA.extend({vol.Optional("ml"): vol.Coerce(int)})
+BANHO_SCHEMA = BASE_SCHEMA.extend({vol.Optional("minutos"): vol.Coerce(int)})
 AREA_SCHEMA = BASE_SCHEMA.extend({vol.Optional("area"): str})
 DESENHO_SCHEMA = BASE_SCHEMA.extend(
     {
         vol.Optional("minutos"): vol.Coerce(int),
         vol.Optional("inicio_ts"): vol.Coerce(float),
         vol.Optional("fim_ts"): vol.Coerce(float),
+        vol.Optional("doc"): str,
         vol.Optional("uid"): str,
     }
 )
+BLOCO_SCHEMA = BASE_SCHEMA.extend(
+    {
+        vol.Optional("doc"): str,
+        vol.Required("inicio_ts"): vol.Coerce(float),
+        vol.Required("fim_ts"): vol.Coerce(float),
+        vol.Required("segundos"): vol.Coerce(float),
+        vol.Optional("uid"): str,
+    }
+)
+
+PAUSA_S = 180  # bloco que comeca ate 3 min depois do fim anterior estende a sessao
+UIDS_MAX = 8   # 8 * 24 + 7 = 199 < 255 (teto do text entity)
+
+# datetime "vazio": input_datetime nao tem nulo, entao a sentinela marca
+# "sem inicio". Comparar por igualdade de instante pega qualquer fuso.
+MARCA_VAZIA = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 # ---------------------------------------------------------------- acesso
@@ -42,6 +66,29 @@ def _dados(hass: HomeAssistant, slug: str) -> dict:
     if not entry_id:
         raise ServiceValidationError(f"Perfil '{slug}' nao existe")
     return base["entries"][entry_id]
+
+
+_LOCKS: dict[tuple[int, str], asyncio.Lock] = {}
+
+
+def _lock_pessoa(hass: HomeAssistant, slug: str) -> asyncio.Lock:
+    """Lock por pessoa em `hass.data`: o HA nao serializa chamadas de servico.
+
+    Dois blocos simultaneos do app fazem read-modify-write no mesmo perfil e um
+    deles se perde (uid reservado, contador sem somar). Guardar em `hass.data`
+    mantem a lock viva entre reloads da integracao e separada por pessoa; um
+    lock global transformaria o toque de uma crianca em espera da outra.
+    """
+    dados = getattr(hass, "data", None)
+    if isinstance(dados, dict):
+        return (
+            dados.setdefault(DOMAIN, {}).setdefault("locks", {}).setdefault(
+                slug, asyncio.Lock()
+            )
+        )
+    # hass sem `.data` so existe em teste: sem loop unico para guardar a lock,
+    # ela e recriada por loop para nao cruzar event loops distintos.
+    return _LOCKS.setdefault((id(asyncio.get_running_loop()), slug), asyncio.Lock())
 
 
 def _num(d: dict, key: str) -> float:
@@ -80,11 +127,26 @@ async def _set_txt(d: dict, key: str, valor: str) -> None:
 def _hora(hass: HomeAssistant, slug: str, key: str, padrao: tuple[int, int]) -> tuple[int, int]:
     estado = hass.states.get(f"input_datetime.{slug}_{key}")
     if estado and estado.state not in ("unknown", "unavailable", "none", ""):
-        partes = estado.state.split(":")
+        # input_datetime com data vem como "2026-12-08 04:00:00": a hora e a
+        # ultima parte. Sem isso o corte configurado era ignorado em silencio.
+        texto = estado.state.strip()
+        if " " in texto:
+            texto = texto.split()[-1]
+        partes = texto.split(":")
         try:
-            return int(partes[0]), int(partes[1])
+            h, m = int(partes[0]), int(partes[1])
+            if 0 <= h < 24 and 0 <= m < 60:
+                return h, m
         except (ValueError, IndexError):
             pass
+        _LOGGER.warning(
+            "rotina: horario '%s' de input_datetime.%s_%s nao interpretado; usando %02d:%02d",
+            estado.state,
+            slug,
+            key,
+            padrao[0],
+            padrao[1],
+        )
     return padrao
 
 
@@ -113,11 +175,8 @@ def _config_radicale() -> dict:
 
 
 def _put_evento(slug: str, resumo: str, dur: int, uid: str | None, inicio_ts, fim_ts) -> str:
-    conf = _config_radicale()
-    with open(conf["passfile"], "r", encoding="utf-8") as f:
-        senha = f.read().strip()
-
-    if inicio_ts and fim_ts:
+    # `None` e "ausente"; 0 e um timestamp valido e nao pode cair no fallback.
+    if inicio_ts is not None and fim_ts is not None:
         inicio = datetime.fromtimestamp(float(inicio_ts), timezone.utc)
         fim = datetime.fromtimestamp(float(fim_ts), timezone.utc)
     else:
@@ -127,6 +186,22 @@ def _put_evento(slug: str, resumo: str, dur: int, uid: str | None, inicio_ts, fi
     inicio = inicio.replace(microsecond=0)
     fim = fim.replace(microsecond=0)
     uid = uid or "rotina-%s-%s@%s" % (fim.strftime("%Y%m%d%H%M%S"), uuid.uuid4().hex[:6], slug)
+
+    # janela invertida geraria DTEND < DTSTART: o calendario recusa ou mostra
+    # duracao negativa. Recusar aqui vale para todo chamador, nao so para o bloco.
+    if fim < inicio:
+        _LOGGER.warning(
+            "rotina: evento %s (%s) com janela invertida (inicio %s, fim %s); nao gravado",
+            uid,
+            resumo,
+            inicio.isoformat(),
+            fim.isoformat(),
+        )
+        return ""
+
+    conf = _config_radicale()
+    with open(conf["passfile"], "r", encoding="utf-8") as f:
+        senha = f.read().strip()
 
     fmt = "%Y%m%dT%H%M%SZ"
     corpo = "\r\n".join(
@@ -162,22 +237,40 @@ def _put_evento(slug: str, resumo: str, dur: int, uid: str | None, inicio_ts, fi
         return "HTTP %s" % r.status
 
 
-async def _espelhar(hass, slug, resumo, dur, uid=None, inicio_ts=None, fim_ts=None):
+async def _enviar_evento(hass, slug, resumo, dur, uid=None, inicio_ts=None, fim_ts=None) -> str:
+    """Grava o evento e devolve o status. Excecao sobe: quem chama decide."""
+    return await hass.async_add_executor_job(
+        _put_evento, slug, resumo, dur, uid, inicio_ts, fim_ts
+    )
+
+
+async def _espelhar(
+    hass, slug, resumo, dur, uid=None, inicio_ts=None, fim_ts=None, aguardar=False
+):
     """Grava o evento em segundo plano.
 
     Aguardar aqui colocava o calendario no caminho do toque: com o Radicale
     travado, a acao ficava 15 s (timeout do urllib) esperando. O estado da
     rotina ja foi escrito antes; o evento e derivado e pode atrasar.
+
+    Com `aguardar=True` a gravacao e esperada e a excecao sobe para o chamador:
+    o bloco do app reserva o uid antes de gravar e precisa saber se o evento
+    existe para poder liberar o uid e aceitar o retry.
     """
 
     async def _tarefa():
         try:
-            await hass.async_add_executor_job(
-                _put_evento, slug, resumo, dur, uid, inicio_ts, fim_ts
+            await _enviar_evento(hass, slug, resumo, dur, uid, inicio_ts, fim_ts)
+        except Exception as err:  # noqa: BLE001
+            # Falha de calendario nunca derruba a rotina, mas precisa aparecer:
+            # sem log, o contador sobe e a agenda fica vazia em silencio.
+            _LOGGER.warning(
+                "rotina: evento %s (%s) nao gravado: %s", uid, resumo, err
             )
-        except Exception:  # noqa: BLE001
-            # Falha de calendario nunca derruba a rotina.
-            pass
+
+    if aguardar:
+        await _enviar_evento(hass, slug, resumo, dur, uid, inicio_ts, fim_ts)
+        return
 
     hass.async_create_task(_tarefa())
 
@@ -280,23 +373,40 @@ async def _banho_iniciar(hass: HomeAssistant, call: ServiceCall) -> None:
 async def _banho_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
     slug = call.data["pessoa"]
     d = _dados(hass, slug)
-    await _set_dt(d, "ultimo_banho", dt_util.now())
-    dur = int(_num(d, "duracao_banho") or 25)
-    await _espelhar(hass, slug, "Banho", dur)
+    agora = dt_util.now()
+
+    # minutos explicito ganha; sem ele, a ultima duracao medida (ou 25)
+    informado = call.data.get("minutos")
+    dur = int(informado if informado is not None else (_num(d, "duracao_banho") or 25))
+    dur = max(1, min(dur, 180))
+
+    # uid derivado do FIM: se o evento se perder, da para reconstruir igual
+    uid = "rotina-banho-%s@%s" % (agora.strftime("%Y%m%d%H%M%S"), slug)
+
+    await _set_dt(d, "ultimo_banho", agora)
+    await _set_num(d, "duracao_banho", dur)
+    await _espelhar(
+        hass, slug, "Banho", dur, uid,
+        agora.timestamp() - dur * 60, agora.timestamp(),
+    )
+    await _set_txt(d, "ultimo_evento_banho", uid)
+    # sem limpar o inicio, um `encerrar` logo depois mede desde a marca antiga,
+    # cai no ramo >180 e fabrica um segundo evento para o mesmo banho
+    await _set_dt(d, "banho_inicio", MARCA_VAZIA)
 
 
 async def _banho_encerrar(hass: HomeAssistant, call: ServiceCall) -> None:
     slug = call.data["pessoa"]
     d = _dados(hass, slug)
     inicio = _dt(d, "banho_inicio")
-    if inicio is None:
+    if inicio is None or inicio == MARCA_VAZIA:
         return
 
     agora = dt_util.now()
     minutos = max(minutos_entre(inicio, agora), 1)
 
     if minutos > 180:
-        await _set_dt(d, "banho_inicio", datetime(1970, 1, 1, tzinfo=timezone.utc))
+        await _set_dt(d, "banho_inicio", MARCA_VAZIA)
         await _banho_registrar(hass, call)
         return
 
@@ -306,7 +416,7 @@ async def _banho_encerrar(hass: HomeAssistant, call: ServiceCall) -> None:
     uid = "rotina-banho-%s@%s" % (agora.strftime("%Y%m%d%H%M%S"), slug)
 
     await _set_dt(d, "ultimo_banho", agora)
-    await _set_dt(d, "banho_inicio", datetime(1970, 1, 1, tzinfo=timezone.utc))
+    await _set_dt(d, "banho_inicio", MARCA_VAZIA)
     await _set_num(d, "duracao_banho", minutos)
     await _espelhar(
         hass, slug, resumo, minutos, uid, inicio.timestamp(), agora.timestamp()
@@ -323,6 +433,9 @@ async def _cabelo_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
     uid = _txt(d, "ultimo_evento_banho")
     fim = _dt(d, "ultimo_banho")
     dur = int(_num(d, "duracao_banho") or 0)
+    if dur <= 0:
+        # sem duracao a janela seria fim..fim (zero) e apagaria o evento real
+        return
     if not uid or fim is None or (agora - fim).total_seconds() > 3600:
         return
 
@@ -393,6 +506,9 @@ async def _estudo_encerrar(hass: HomeAssistant, call: ServiceCall) -> None:
         await _set_num(d, "estudo_minutos_semana", _num(d, "estudo_minutos_semana") + minutos)
 
     await _set_txt(d, "estudo_area_ativa", "")
+    # o carimbo de inicio tem que morrer junto com a sessao: sem isso o cartao
+    # mostra "Estudo aberto desde ..." para sempre (banho ja fazia isso)
+    await _set_dt(d, "estudo_inicio", MARCA_VAZIA)
 
     if minutos > 0:
         await _espelhar(hass, slug, f"Estudo - {ativa}", minutos)
@@ -400,15 +516,21 @@ async def _estudo_encerrar(hass: HomeAssistant, call: ServiceCall) -> None:
 
 # ---------------------------------------------------------------- desenho
 
-async def _soma_desenho(hass: HomeAssistant, slug: str, d: dict, minutos: int) -> None:
-    agora = dt_util.now()
+async def _soma_desenho(
+    hass: HomeAssistant, slug: str, d: dict, minutos: float, fim: datetime | None = None
+) -> None:
+    fim = fim or dt_util.now()
     h, m = _hora(hass, slug, "inicio_dia", (4, 0))
-    dia, _ = _dia_logico(agora, h, m)
+    dia, _ = _dia_logico(fim, h, m)
     anterior = _dt(d, "desenho_dia")
+    # bloco atrasado (terminou 03:58, chegou 04:05) cai no dia logico de ontem:
+    # somar nele zeraria o total de hoje; recusar mantem o dia como esta.
+    if anterior is not None and dia < anterior.date():
+        return
     base = 0.0 if (anterior is None or anterior.date() != dia) else _num(d, "desenho_minutos_hoje")
-    await _set_num(d, "desenho_minutos_hoje", max(0.0, min(base + minutos, 1440.0)))
-    await _set_dt(d, "desenho_dia", datetime.combine(dia, time.min, tzinfo=agora.tzinfo))
-    await _set_dt(d, "desenho_ultima", agora)
+    await _set_num(d, "desenho_minutos_hoje", max(0.0, min(round(base + minutos, 1), 1440.0)))
+    await _set_dt(d, "desenho_dia", datetime.combine(dia, time.min, tzinfo=fim.tzinfo))
+    await _set_dt(d, "desenho_ultima", fim)
 
 
 async def _desenho_iniciar(hass: HomeAssistant, call: ServiceCall) -> None:
@@ -436,6 +558,91 @@ async def _desenho_encerrar(hass: HomeAssistant, call: ServiceCall) -> None:
     )
 
 
+def _ler_sessao(d: dict) -> dict:
+    try:
+        sessao = json.loads(_txt(d, "desenho_sessao") or "{}")
+    except ValueError:
+        return {}
+    return sessao if isinstance(sessao, dict) else {}
+
+
+def _chave_doc(doc: str) -> str:
+    return hashlib.sha1((doc or "").encode("utf-8")).hexdigest()[:12]
+
+
+async def _aplicar_bloco(hass, slug, d, doc, inicio_ts, fim_ts, segundos, uid) -> bool:
+    """Aplica um bloco vindo do app; estende a sessao se a pausa for <= PAUSA_S.
+
+    A lock e por pessoa e cobre contador, `desenho_uids`, `desenho_sessao` e o
+    PUT do evento: e a unica forma de reservar o uid e somar o bloco na mesma
+    transacao. O PUT tem timeout de 15 s, entao a espera e limitada.
+    """
+    if (
+        segundos is None
+        or segundos <= 0
+        or inicio_ts is None
+        or fim_ts is None
+        or fim_ts < inicio_ts
+    ):
+        return False
+
+    async with _lock_pessoa(hass, slug):
+        uid = uid or "nanquim-%s" % hashlib.sha1(
+            ("%s|%d" % (doc or "", int(inicio_ts))).encode("utf-8")
+        ).hexdigest()[:16]
+
+        aplicados = [u for u in _txt(d, "desenho_uids").split(",") if u]
+        if uid in aplicados:
+            return False
+        # reserva antes do PUT: entrega duplicada nao soma duas vezes
+        await _set_txt(d, "desenho_uids", ",".join((aplicados + [uid])[-UIDS_MAX:]))
+
+        chave = _chave_doc(doc)
+        sessao = _ler_sessao(d)
+        estende = (
+            sessao.get("d") == chave
+            and sessao.get("i", 0) <= inicio_ts
+            and inicio_ts - sessao.get("f", 0) <= PAUSA_S
+            and sessao.get("u")
+        )
+        if estende:
+            evento = sessao["u"]
+            ini = sessao["i"]
+            fim = max(fim_ts, sessao.get("f", fim_ts))
+            total = sessao.get("s", 0) + segundos
+        else:
+            evento = uid
+            ini, fim, total = inicio_ts, fim_ts, segundos
+
+        fim_dt = datetime.fromtimestamp(fim, dt_util.DEFAULT_TIME_ZONE)
+        try:
+            await _espelhar(
+                hass, slug, "Desenho", total // 60, evento, ini, fim, aguardar=True
+            )
+        except Exception as err:  # noqa: BLE001
+            # evento ausente com uid reservado: o retry do app seria descartado
+            # como duplicado para sempre. Libera o uid e recusa o bloco.
+            _LOGGER.warning(
+                "rotina: bloco %s (%s) nao gravado no calendario: %s",
+                uid,
+                slug,
+                err,
+            )
+            await _set_txt(d, "desenho_uids", ",".join(aplicados[-UIDS_MAX:]))
+            return False
+
+        await _soma_desenho(hass, slug, d, segundos / 60.0, fim_dt)
+        await _set_txt(
+            d,
+            "desenho_sessao",
+            json.dumps(
+                {"d": chave, "i": ini, "f": fim, "u": evento, "s": total},
+                separators=(",", ":"),
+            ),
+        )
+        return True
+
+
 async def _desenho_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
     """Entrada automatica (coletor do app). `uid` torna a chamada idempotente."""
     slug = call.data["pessoa"]
@@ -453,14 +660,25 @@ async def _desenho_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
         fim_ts = fim.timestamp()
         inicio_ts = fim_ts - minutos * 60
 
-    # idempotencia: o mesmo uid nao soma duas vezes (retry do coletor)
-    aplicados = [u for u in _txt(d, "desenho_uids").split(",") if u]
-    if uid in aplicados:
-        return
-    await _set_txt(d, "desenho_uids", ",".join((aplicados + [uid])[-20:]))
+    await _aplicar_bloco(
+        hass, slug, d, call.data.get("doc") or "", inicio_ts, fim_ts, minutos * 60, uid
+    )
 
-    await _soma_desenho(hass, slug, d, minutos)
-    await _espelhar(hass, slug, "Desenho", minutos, uid, inicio_ts, fim_ts)
+
+async def _desenho_bloco(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Entrada do app (webhook): um bloco; a juncao em sessao acontece aqui."""
+    slug = call.data["pessoa"]
+    d = _dados(hass, slug)
+    await _aplicar_bloco(
+        hass,
+        slug,
+        d,
+        call.data.get("doc", ""),
+        float(call.data["inicio_ts"]),
+        float(call.data["fim_ts"]),
+        float(call.data["segundos"]),
+        call.data.get("uid"),
+    )
 
 
 async def _desenho_resumo(hass: HomeAssistant, call: ServiceCall) -> None:
@@ -471,7 +689,9 @@ async def _desenho_resumo(hass: HomeAssistant, call: ServiceCall) -> None:
     h, m = _hora(hass, slug, "inicio_dia", (4, 0))
     dia, _ = _dia_logico(agora, h, m)
     anterior = _dt(d, "desenho_dia")
-    minutos = 0 if (anterior is None or anterior.date() != dia) else int(_num(d, "desenho_minutos_hoje"))
+    minutos = 0 if (anterior is None or anterior.date() != dia) else int(
+        round(_num(d, "desenho_minutos_hoje"))
+    )
     if minutos <= 0:
         return
 
@@ -490,13 +710,14 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         "dente_desfazer": (_dente_desfazer, BASE_SCHEMA),
         "banho_iniciar": (_banho_iniciar, BASE_SCHEMA),
         "banho_encerrar": (_banho_encerrar, BASE_SCHEMA),
-        "banho_registrar": (_banho_registrar, BASE_SCHEMA),
+        "banho_registrar": (_banho_registrar, BANHO_SCHEMA),
         "cabelo_registrar": (_cabelo_registrar, BASE_SCHEMA),
         "estudo_registrar": (_estudo_registrar, AREA_SCHEMA),
         "estudo_encerrar": (_estudo_encerrar, BASE_SCHEMA),
         "desenho_iniciar": (_desenho_iniciar, BASE_SCHEMA),
         "desenho_encerrar": (_desenho_encerrar, BASE_SCHEMA),
         "desenho_registrar": (_desenho_registrar, DESENHO_SCHEMA),
+        "desenho_bloco": (_desenho_bloco, BLOCO_SCHEMA),
         "desenho_resumo": (_desenho_resumo, BASE_SCHEMA),
     }
     def _adaptar(handler):

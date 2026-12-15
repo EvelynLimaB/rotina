@@ -11,6 +11,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .const import DATETIMES, DOMAIN
+from .push import empurrar_sensores
 
 
 async def async_setup_entry(
@@ -31,6 +32,7 @@ class RotinaDateTime(DateTimeEntity, RestoreEntity):
 
     def __init__(self, entry: ConfigEntry, key: str) -> None:
         self.chave = key
+        self._entry_id = entry.entry_id
         slug = entry.data["slug"]
         self._attr_unique_id = f"{slug}_{key}"
         self.entity_id = f"datetime.{slug}_{key}"
@@ -49,6 +51,11 @@ class RotinaDateTime(DateTimeEntity, RestoreEntity):
         if ultimo is not None and ultimo.state not in ("unknown", "unavailable", "none", ""):
             self._attr_native_value = dt_util.parse_datetime(ultimo.state)
 
+    @property
+    def _dados(self) -> dict:
+        return self.hass.data[DOMAIN]["entries"][self._entry_id]
+
     async def async_set_value(self, value: datetime) -> None:
         self._attr_native_value = value
         self.async_write_ha_state()
+        empurrar_sensores(self.hass, self._dados)

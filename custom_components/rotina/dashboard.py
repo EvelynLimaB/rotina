@@ -49,8 +49,9 @@ RESUMO = """{%- set v = ['unknown', 'unavailable', 'none', ''] -%}
 {%- else %}{{ '\n\n**Banho aberto** desde ' ~ (as_timestamp(bi) | timestamp_custom('%d/%m %H:%M')) ~ ' — *Saí do banho* fecha com a duração padrão.' }}
 {%- endif -%}
 {%- endif -%}
+{%- set ea = states('text.SLUG_estudo_area_ativa') -%}
 {%- set ei = states('datetime.SLUG_estudo_inicio') -%}
-{%- if ei not in v and not ei.startswith('1970') -%}
+{%- if ea not in v and ei not in v and not ei.startswith('1970') -%}
 {%- set em = ((as_timestamp(now()) - as_timestamp(ei)) / 60) | int -%}
 {%- if em <= 600 %}{{ '\n\n**Estudo em andamento** desde ' ~ (as_timestamp(ei) | timestamp_custom('%H:%M')) }}
 {%- else %}{{ '\n\n**Estudo aberto** desde ' ~ (as_timestamp(ei) | timestamp_custom('%d/%m %H:%M')) ~ ' — *Terminei* fecha a sessão.' }}

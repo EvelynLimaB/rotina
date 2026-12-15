@@ -258,6 +258,41 @@ def _resumo_desenho(slug: str, nome: str) -> dict[str, Any]:
     }
 
 
+def _webhook_desenho(slug: str, nome: str, acao: Callable[[str], str]) -> dict[str, Any]:
+    """Recebe um bloco de desenho do app e passa a decisao para a integracao."""
+    return {
+        "id": f"rotina_{slug}_desenho_webhook",
+        "alias": f"{nome}: bloco de desenho (app)",
+        "description": "Recebe um bloco do Nanquim e chama rotina.desenho_bloco.",
+        "triggers": [
+            {
+                "trigger": "webhook",
+                # local_only e True por padrao no HA. A instancia so e alcancavel
+                # pelo Tailscale e o HA trata 100.64/10 como remoto, entao o
+                # padrao recusaria todo POST. Aqui o segredo e o id do webhook,
+                # nao a topologia da rede.
+                "webhook_id": f"rotina_desenho_{slug}",
+                "local_only": False,
+            }
+        ],
+        "actions": [
+            {
+                "action": acao("desenho_bloco"),
+                "data": {
+                    "pessoa": slug,
+                    "doc": "{{ trigger.json.doc | default('') }}",
+                    "inicio_ts": "{{ (trigger.json.start | as_timestamp) if trigger.json.start is defined else 0 }}",
+                    "fim_ts": "{{ (trigger.json.end | as_timestamp) if trigger.json.end is defined else 0 }}",
+                    "segundos": "{{ trigger.json.seconds | default(0) | int(0) }}",
+                    "uid": "{{ trigger.json.uid | default('') }}",
+                },
+            }
+        ],
+        "mode": "queued",
+        "max": 20,
+    }
+
+
 def gerar(
     pessoas: list[dict[str, Any]], acao: Callable[[str], str] = acao_padrao
 ) -> dict[str, Any]:
@@ -271,6 +306,7 @@ def gerar(
         datahora.update(_helper(slug, "hora_banho", nome, "21:00:00"))
         datahora.update(_helper(slug, "desenho_resumo", nome, "23:50:00"))
         automacoes.append(_resumo_desenho(slug, nome))
+        automacoes.append(_webhook_desenho(slug, nome, acao))
         notify = pessoa.get("notify")
         if not notify:
             continue

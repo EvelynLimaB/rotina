@@ -7,6 +7,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
@@ -26,6 +27,11 @@ SENSORES = {
     "estudo_relatorio": "relatorio de estudo",
 }
 
+# Dependem de tempo externo (temperatura, input_datetime, virada de semana):
+# sem polling, ficam congelados ate o proximo toque. Um tick de seguranca
+# a cada 5 min recalcula so estes.
+SENSORES_TEMPORAIS = {"corrente_dente", "meta_agua_hoje", "estudo_semana"}
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
@@ -35,7 +41,7 @@ async def async_setup_entry(
 
 class RotinaSensor(SensorEntity):
     _attr_has_entity_name = True
-    _attr_should_poll = True
+    _attr_should_poll = False
 
     def __init__(self, entry: ConfigEntry, key: str) -> None:
         self.chave = key
@@ -88,8 +94,40 @@ class RotinaSensor(SensorEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self._aplicar_meta()
+        # sem polling, o primerio valor nunca viria: o sensor nasceria `unknown`
+        # e so apareceria no primeiro toque. Calcula uma vez ao entrar.
+        self._recalcular()
+        self._d.setdefault("sensores", {})[self.chave] = self
+        if self.chave in SENSORES_TEMPORAIS:
+            self.async_on_remove(
+                async_track_time_interval(
+                    self.hass, self._tick, timedelta(minutes=5)
+                )
+            )
+
+    async def async_will_remove_from_hass(self) -> None:
+        hass = getattr(self, "hass", None)
+        if hass is not None:
+            dados = (
+                hass.data.get(DOMAIN, {}).get("entries", {}).get(self._entry_id)
+            )
+            if dados:
+                dados.get("sensores", {}).pop(self.chave, None)
+        await super().async_will_remove_from_hass()
+
+    async def _tick(self, agora) -> None:
+        self.empurrar()
+
+    def empurrar(self) -> None:
+        if getattr(self, "hass", None) is None:
+            return
+        self._recalcular()
+        self.async_write_ha_state()
 
     async def async_update(self) -> None:
+        self._recalcular()
+
+    def _recalcular(self) -> None:
         d = self._d
         chave = self.chave
 
