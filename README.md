@@ -17,6 +17,7 @@ prefixo dos `entity_id`: `number.<slug>_agua_hoje`, `datetime.<slug>_ultima_agua
   - `rotina.agua_registrar` / `rotina.agua_desfazer`
   - `rotina.dente_escovar` / `rotina.dente_desfazer`
   - `rotina.banho_iniciar` / `rotina.banho_encerrar` / `rotina.banho_registrar`
+  - `rotina.banho_descartar` (fecha banho aberto sem gravar evento)
   - `rotina.cabelo_registrar`
   - `rotina.estudo_registrar` / `rotina.estudo_encerrar`
 - options flow: editar as áreas (adicionar cria entidades, remover apaga do

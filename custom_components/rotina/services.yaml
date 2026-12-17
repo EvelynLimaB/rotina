@@ -52,7 +52,7 @@ banho_iniciar:
 
 banho_encerrar:
   name: Encerrar banho
-  description: Mede a duracao, grava no calendario e fecha o banho.
+  description: Mede a duracao, grava no calendario e fecha o banho. Acima de 180 min descarta sem gravar evento.
   fields:
     pessoa:
       required: true
@@ -62,6 +62,15 @@ banho_encerrar:
 banho_registrar:
   name: Registrar banho agora
   description: Registra um banho sem medir duracao.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+
+banho_descartar:
+  name: Descartar banho aberto
+  description: Fecha o banho aberto sem gravar evento no calendario.
   fields:
     pessoa:
       required: true
@@ -138,6 +147,35 @@ desenho_registrar:
         number:
     fim_ts:
       required: false
+      selector:
+        number:
+    uid:
+      required: false
+      selector:
+        text:
+
+desenho_bloco:
+  name: Receber bloco de desenho do app
+  description: Recebe um bloco fino do Nanquim (webhook), junta em sessao e grava no calendario.
+  fields:
+    pessoa:
+      required: true
+      selector:
+        text:
+    doc:
+      required: false
+      selector:
+        text:
+    inicio_ts:
+      required: true
+      selector:
+        number:
+    fim_ts:
+      required: true
+      selector:
+        number:
+    segundos:
+      required: true
       selector:
         number:
     uid:

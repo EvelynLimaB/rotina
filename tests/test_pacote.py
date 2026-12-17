@@ -67,9 +67,27 @@ class TestAutomacoes(unittest.TestCase):
         self.assertIn("rotina_eve_lembrete_agua", self.ids)
         self.assertIn("rotina_eve_lembrete_banho", self.ids)
         self.assertIn("rotina_eve_lembrete_cabelo", self.ids)
+        self.assertIn("rotina_eve_banho_aberto", self.ids)
+        self.assertIn("rotina_eve_estudo_aberto", self.ids)
         self.assertFalse(
             any(i.startswith("rotina_lara_") and "desenho" not in i for i in self.ids)
         )
+
+    def test_watchdog_do_banho_botao_descarta(self):
+        banho = next(a for a in self.dados["automation"] if a["id"] == "rotina_eve_banho_aberto")
+        gatilho = banho["triggers"][0]
+        self.assertEqual(gatilho["entity_id"], "datetime.eve_banho_inicio")
+        self.assertEqual(gatilho["for"], "02:00:00")
+        acoes = banho["actions"][0]["data"]["data"]["actions"]
+        self.assertEqual(acoes[0]["action"], "BANHO_DESCARTAR:eve")
+
+    def test_watchdog_do_estudo_botao_encerra(self):
+        estudo = next(a for a in self.dados["automation"] if a["id"] == "rotina_eve_estudo_aberto")
+        gatilho = estudo["triggers"][0]
+        self.assertEqual(gatilho["entity_id"], "text.eve_estudo_area_ativa")
+        self.assertEqual(gatilho["for"], "03:00:00")
+        acoes = estudo["actions"][0]["data"]["data"]["actions"]
+        self.assertEqual(acoes[0]["action"], "ESTUDO_ENCERRAR:eve")
 
     def test_ids_unicos(self):
         self.assertEqual(len(self.ids), len(set(self.ids)))
@@ -96,7 +114,13 @@ class TestAutomacoes(unittest.TestCase):
         servicos = {c["sequence"][0]["action"] for c in escolhas}
         self.assertEqual(
             servicos,
-            {"rotina.agua_registrar", "rotina.banho_registrar", "rotina.cabelo_registrar"},
+            {
+                "rotina.agua_registrar",
+                "rotina.banho_registrar",
+                "rotina.cabelo_registrar",
+                "rotina.banho_descartar",
+                "rotina.estudo_encerrar",
+            },
         )
 
     def test_tratador_respeita_os_scripts_da_casa(self):
@@ -121,7 +145,13 @@ class TestAutomacoes(unittest.TestCase):
         servicos = {c["sequence"][0]["action"] for c in escolhas}
         self.assertEqual(
             servicos,
-            {"script.agua_registrar", "script.registrar_banho", "script.registrar_cabelo"},
+            {
+                "script.agua_registrar",
+                "script.registrar_banho",
+                "script.registrar_cabelo",
+                "rotina.banho_descartar",
+                "script.estudo_encerrar",
+            },
         )
 
     def test_janela_cobre_a_virada_da_meia_noite(self):

@@ -122,9 +122,14 @@ class TestBloco(unittest.TestCase):
 
     def test_banho_rapido_diz_o_que_faz(self):
         markdowns = [c for c in bloco(**PESSOAS[0])["cards"] if c["type"] == "markdown"]
-        nota = next(m for m in markdowns if "Banho rápido" in m["content"])
+        nota = next(m for m in markdowns if "terminou agora" in m["content"])
         self.assertIn("terminou agora", nota["content"])
-        self.assertIn("duracao_banho", nota["content"])
+        self.assertIn("25 min", nota["content"])
+
+    def test_resumo_explica_banho_aberto_descarta(self):
+        markdowns = [c for c in bloco(**PESSOAS[0])["cards"] if c["type"] == "markdown"]
+        resumo = markdowns[0]["content"]
+        self.assertIn("descarta sem gravar", resumo)
 
     def test_banho_tem_os_quatro_botoes(self):
         grades = [c for c in bloco(**PESSOAS[0])["cards"] if c["type"] == "grid"]

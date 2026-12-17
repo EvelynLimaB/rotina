@@ -101,6 +101,7 @@ def _stub_homeassistant() -> None:
         dt_mod = sys.modules["homeassistant.util.dt"]
         dt_mod.DEFAULT_TIME_ZONE = TZ
         dt_mod.now = lambda: datetime.now(TZ)
+        dt_mod.as_local = lambda valor: valor.astimezone(TZ)
         util.dt = dt_mod
 
         sys.modules["homeassistant"].core = core

@@ -132,14 +132,16 @@ class _BaseBanho(unittest.TestCase):
         self.assertEqual(self.eventos[0]["dur"], 25)
         self.assertEqual(self._valor("duracao_banho"), 25.0)
 
-    def test_sem_minutos_usa_a_ultima_duracao(self):
+    def test_sem_minutos_nao_herda_a_ultima_duracao(self):
+        # 18 min medidos uma vez nao podem virar o padrao do botao "Tomei banho";
+        # foi assim que um encerramento esquecido de 124 min se espalhou.
         self.entidades["duracao_banho"].native_value = 18.0
         self._chamar(_svc._banho_registrar)
 
-        self.assertEqual(self.eventos[0]["dur"], 18)
+        self.assertEqual(self.eventos[0]["dur"], 25)
         self.assertEqual(
             self.eventos[0]["inicio_ts"],
-            FIXO.timestamp() - 18 * 60,
+            FIXO.timestamp() - 25 * 60,
         )
 
     def test_minutos_fora_da_faixa_e_limitado(self):
@@ -164,16 +166,17 @@ class _BaseBanho(unittest.TestCase):
         self.assertEqual(self.eventos[0]["inicio_ts"], self.eventos[1]["inicio_ts"])
         self.assertEqual(self.eventos[0]["fim_ts"], self.eventos[1]["fim_ts"])
 
-    def test_encerrar_longo_reaproveita_registrar(self):
-        # banho com mais de 180 min cai no ramo que chama `_banho_registrar`
+    def test_encerrar_longo_descarta_sem_inventar_evento(self):
+        # banho esquecido ha 4h: o fim real e desconhecido; gravar 25 min
+        # terminando agora poria o evento horas depois do banho. Descarta.
         self.entidades["banho_inicio"].native_value = FIXO - timedelta(hours=4)
+        self.entidades["duracao_banho"].native_value = 18.0
 
         self._chamar(_svc._banho_encerrar)
 
-        self.assertEqual(len(self.eventos), 1)
-        self.assertEqual(self.eventos[0]["resumo"], "Banho")
-        self.assertEqual(self.eventos[0]["dur"], 25)
-        self.assertEqual(self._valor("ultimo_evento_banho"), self.eventos[0]["uid"])
+        self.assertEqual(self.eventos, [])
+        self.assertEqual(self._valor("ultimo_evento_banho"), "")
+        self.assertEqual(self._valor("duracao_banho"), 18.0)
         self.assertEqual(
             self._valor("banho_inicio"),
             datetime(1970, 1, 1, tzinfo=timezone.utc),

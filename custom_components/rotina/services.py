@@ -375,9 +375,11 @@ async def _banho_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
     d = _dados(hass, slug)
     agora = dt_util.now()
 
-    # minutos explicito ganha; sem ele, a ultima duracao medida (ou 25)
+    # minutos explicito ganha; sem ele, 25. Nao herdar `duracao_banho`: ela
+    # guarda o ultimo banho medido, e um encerramento esquecido (ex.: 124 min)
+    # virava duracao padrao de todo banho registrado pelo botao.
     informado = call.data.get("minutos")
-    dur = int(informado if informado is not None else (_num(d, "duracao_banho") or 25))
+    dur = int(informado) if informado is not None else 25
     dur = max(1, min(dur, 180))
 
     # uid derivado do FIM: se o evento se perder, da para reconstruir igual
@@ -395,6 +397,15 @@ async def _banho_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
     await _set_dt(d, "banho_inicio", MARCA_VAZIA)
 
 
+async def _banho_descartar(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Fecha um banho aberto sem gravar evento (botao `Esqueci` do aviso)."""
+    d = _dados(hass, call.data["pessoa"])
+    inicio = _dt(d, "banho_inicio")
+    if inicio is None or inicio == MARCA_VAZIA:
+        return
+    await _set_dt(d, "banho_inicio", MARCA_VAZIA)
+
+
 async def _banho_encerrar(hass: HomeAssistant, call: ServiceCall) -> None:
     slug = call.data["pessoa"]
     d = _dados(hass, slug)
@@ -406,8 +417,9 @@ async def _banho_encerrar(hass: HomeAssistant, call: ServiceCall) -> None:
     minutos = max(minutos_entre(inicio, agora), 1)
 
     if minutos > 180:
+        # Esquecimento: o fim real e desconhecido. Gravar 25 min terminando
+        # agora inventa um banho horas depois; descarta igual `banho_descartar`.
         await _set_dt(d, "banho_inicio", MARCA_VAZIA)
-        await _banho_registrar(hass, call)
         return
 
     cabelo = _dt(d, "ultimo_cabelo")
@@ -467,7 +479,7 @@ async def _estudo_registrar(hass: HomeAssistant, call: ServiceCall) -> None:
     # rollover da semana ISO
     semana_atual = agora.strftime("%G-%V")
     ref = _dt(d, "estudo_semana_ref")
-    ref_semana = ref.strftime("%G-%V") if ref else "nenhuma"
+    ref_semana = dt_util.as_local(ref).strftime("%G-%V") if ref else "nenhuma"
 
     if ref_semana != semana_atual:
         for area in _areas(d):
@@ -499,7 +511,28 @@ async def _estudo_encerrar(hass: HomeAssistant, call: ServiceCall) -> None:
     if not ativa or inicio is None:
         return
 
-    minutos = minutos_sessao(inicio, dt_util.now())
+    # A sessao pode atravessar a virada da semana ISO (comecou domingo, terminou
+    # segunda). A semana so rolava no proximo `estudo_registrar`; ai os minutos
+    # ja somados em `estudo_minutos_semana` eram zerados junto com a semana
+    # velha. Se a sessao valeu e a semana virou, rola aqui: ela passa a contar
+    # na semana em que fechou (inclusive na contagem de sessoes da area ativa).
+    agora = dt_util.now()
+    minutos = minutos_sessao(inicio, agora)
+    ref = _dt(d, "estudo_semana_ref")
+    if (
+        minutos > 0
+        and ref is not None
+        and dt_util.as_local(ref).strftime("%G-%V") != agora.strftime("%G-%V")
+    ):
+        for area in _areas(d):
+            na_ativa = area == ativa
+            anterior = _num(d, f"estudo_area_{area}_semana")
+            if na_ativa:
+                anterior = max(anterior - 1, 0)
+            await _set_num(d, f"estudo_area_{area}_anterior", anterior)
+            await _set_num(d, f"estudo_area_{area}_semana", 1 if na_ativa else 0)
+        await _set_num(d, "estudo_minutos_semana", 0)
+        await _set_dt(d, "estudo_semana_ref", agora)
 
     if minutos > 0:
         await _set_num(d, f"estudo_area_{ativa}_minutos", _num(d, f"estudo_area_{ativa}_minutos") + minutos)
@@ -711,6 +744,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         "banho_iniciar": (_banho_iniciar, BASE_SCHEMA),
         "banho_encerrar": (_banho_encerrar, BASE_SCHEMA),
         "banho_registrar": (_banho_registrar, BANHO_SCHEMA),
+        "banho_descartar": (_banho_descartar, BASE_SCHEMA),
         "cabelo_registrar": (_cabelo_registrar, BASE_SCHEMA),
         "estudo_registrar": (_estudo_registrar, AREA_SCHEMA),
         "estudo_encerrar": (_estudo_encerrar, BASE_SCHEMA),

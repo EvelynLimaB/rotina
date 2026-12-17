@@ -189,6 +189,100 @@ def _cabelo(slug: str, nome: str, notify: str) -> dict[str, Any]:
     }
 
 
+def _banho_aberto(slug: str, nome: str, notify: str) -> dict[str, Any]:
+    """Avisa quando o banho fica aberto por 2h (esquecimento de fechar)."""
+    return {
+        "id": f"rotina_{slug}_banho_aberto",
+        "alias": f"{nome}: banho aberto ha 2h",
+        "description": "Avisa se o banho ficou aberto por 2h sem fechar.",
+        "triggers": [
+            {
+                "trigger": "state",
+                "entity_id": f"datetime.{slug}_banho_inicio",
+                "for": "02:00:00",
+            }
+        ],
+        "conditions": [
+            {
+                "condition": "template",
+                "value_template": (
+                    f"{{% set i = states('datetime.{slug}_banho_inicio') %}}"
+                    "{{ i not in ['unknown', 'unavailable', 'none', '']"
+                    " and not i.startswith('1970') }}"
+                ),
+            }
+        ],
+        "actions": [
+            {
+                "action": f"notify.{notify}",
+                "data": {
+                    "title": "Banho",
+                    "message": (
+                        "Banho aberto ha mais de 2h. Se ja terminou, "
+                        "fecha sem registrar."
+                    ),
+                    "data": {
+                        "actions": [
+                            {
+                                "action": f"BANHO_DESCARTAR:{slug}",
+                                "title": "Esqueci - fechar",
+                            }
+                        ]
+                    },
+                },
+            }
+        ],
+        "mode": "single",
+    }
+
+
+def _estudo_aberto(slug: str, nome: str, notify: str) -> dict[str, Any]:
+    """Avisa quando a sessao de estudo fica aberta por 3h."""
+    return {
+        "id": f"rotina_{slug}_estudo_aberto",
+        "alias": f"{nome}: estudo aberto ha 3h",
+        "description": "Avisa se a sessao de estudo ficou aberta por 3h.",
+        "triggers": [
+            {
+                "trigger": "state",
+                "entity_id": f"text.{slug}_estudo_area_ativa",
+                "for": "03:00:00",
+            }
+        ],
+        "conditions": [
+            {
+                "condition": "template",
+                "value_template": (
+                    f"{{% set a = states('text.{slug}_estudo_area_ativa') %}}"
+                    "{{ a not in ['unknown', 'unavailable', 'none', ''] }}"
+                ),
+            }
+        ],
+        "actions": [
+            {
+                "action": f"notify.{notify}",
+                "data": {
+                    "title": "Estudo",
+                    "message": (
+                        "Estudo aberto ha mais de 3h "
+                        f"({{{{ states('text.{slug}_estudo_area_ativa') }}}}). "
+                        "Se terminou, toca em Terminei."
+                    ),
+                    "data": {
+                        "actions": [
+                            {
+                                "action": f"ESTUDO_ENCERRAR:{slug}",
+                                "title": "Terminei",
+                            }
+                        ]
+                    },
+                },
+            }
+        ],
+        "mode": "single",
+    }
+
+
 def _tratador(acao: Callable[[str], str]) -> dict[str, Any]:
     """Um tratador para todas as pessoas: o botao ja carrega o slug."""
     return {
@@ -231,6 +325,24 @@ def _tratador(acao: Callable[[str], str]) -> dict[str, Any]:
                         "sequence": [
                             {
                                 "action": acao("cabelo_registrar"),
+                                "data": {"pessoa": "{{ pessoa }}"},
+                            }
+                        ],
+                    },
+                    {
+                        "conditions": "{{ tipo == 'BANHO_DESCARTAR' }}",
+                        "sequence": [
+                            {
+                                "action": acao("banho_descartar"),
+                                "data": {"pessoa": "{{ pessoa }}"},
+                            }
+                        ],
+                    },
+                    {
+                        "conditions": "{{ tipo == 'ESTUDO_ENCERRAR' }}",
+                        "sequence": [
+                            {
+                                "action": acao("estudo_encerrar"),
                                 "data": {"pessoa": "{{ pessoa }}"},
                             }
                         ],
@@ -312,7 +424,8 @@ def gerar(
             continue
         com_aviso += 1
         automacoes.extend([_agua(slug, nome, notify), _banho(slug, nome, notify),
-                           _cabelo(slug, nome, notify)])
+                           _cabelo(slug, nome, notify), _banho_aberto(slug, nome, notify),
+                           _estudo_aberto(slug, nome, notify)])
 
     dados: dict[str, Any] = {"input_datetime": datahora}
     if com_aviso:

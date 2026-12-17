@@ -46,7 +46,7 @@ RESUMO = """{%- set v = ['unknown', 'unavailable', 'none', ''] -%}
 {%- if bi not in v and not bi.startswith('1970') -%}
 {%- set bm = ((as_timestamp(now()) - as_timestamp(bi)) / 60) | int -%}
 {%- if bm <= 180 %}{{ '\n\n**Banho em andamento** desde ' ~ (as_timestamp(bi) | timestamp_custom('%H:%M')) }}
-{%- else %}{{ '\n\n**Banho aberto** desde ' ~ (as_timestamp(bi) | timestamp_custom('%d/%m %H:%M')) ~ ' — *Saí do banho* fecha com a duração padrão.' }}
+{%- else %}{{ '\n\n**Banho aberto** desde ' ~ (as_timestamp(bi) | timestamp_custom('%d/%m %H:%M')) ~ ' — *Saí do banho* descarta sem gravar; use *Banho rápido* para registrar 25 min.' }}
 {%- endif -%}
 {%- endif -%}
 {%- set ea = states('text.SLUG_estudo_area_ativa') -%}
@@ -59,9 +59,9 @@ RESUMO = """{%- set v = ['unknown', 'unavailable', 'none', ''] -%}
 {%- endif -%}"""
 
 NOTA_BANHO = (
-    "**Banho rápido** registra um banho que **terminou agora**, com "
-    "{{ states('number.SLUG_duracao_banho') | int }} min — não abre cronômetro. "
-    "Para medir a duração de verdade, use *Entrei no banho* e *Saí do banho*."
+    "**Banho rápido** registra um banho que **terminou agora**, com 25 min — "
+    "não abre cronômetro. Para medir a duração de verdade, use *Entrei no banho* "
+    "e *Saí do banho*."
 )
 
 RESUMO_DESENHO = """{% set v = ['unknown', 'unavailable', 'none', ''] %}

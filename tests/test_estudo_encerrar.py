@@ -28,6 +28,7 @@ class TestEstudoEncerrar(unittest.TestCase):
             estudo_inicio=FIXO - timedelta(minutes=30),
             estudo_area_rust_minutos=0.0,
             estudo_area_rust_semana=0.0,
+            estudo_area_rust_anterior=0.0,
             estudo_area_rust_total=0.0,
             estudo_area_rust_ultima=None,
             estudo_minutos_semana=0.0,
@@ -84,6 +85,28 @@ class TestEstudoEncerrar(unittest.TestCase):
 
         self.assertEqual(self.entidades["estudo_inicio"].native_value, FIXO)
         self.assertEqual(self.entidades["estudo_area_ativa"].native_value, "rust")
+
+    def test_sessao_que_atravessa_a_semana_conta_na_semana_em_que_fechou(self):
+        # A sessao comecou na semana anterior (ref = sabado 05/12) e fechou
+        # segunda 07/12 (FIXO). Antes, os minutos iam para o contador da semana
+        # velha e eram zerados no proximo registro.
+        self.entidades["estudo_semana_ref"].native_value = FIXO - timedelta(days=2)
+        self.entidades["estudo_area_rust_semana"].native_value = 3.0
+        self.entidades["estudo_area_rust_anterior"].native_value = 0.0
+        self.entidades["estudo_minutos_semana"].native_value = 120.0
+
+        self._chamar(_svc._estudo_encerrar)
+
+        # total por area continua acumulando os 30 min medidos
+        self.assertEqual(self.entidades["estudo_area_rust_minutos"].native_value, 30.0)
+        # das 3 sessoes da semana velha, 1 era esta sessao: anterior = 2;
+        # a semana nova comeca com 1 sessao e os 30 min (nao herda os 120)
+        self.assertEqual(self.entidades["estudo_area_rust_anterior"].native_value, 2.0)
+        self.assertEqual(self.entidades["estudo_area_rust_semana"].native_value, 1.0)
+        self.assertEqual(self.entidades["estudo_minutos_semana"].native_value, 30.0)
+        self.assertEqual(self.entidades["estudo_semana_ref"].native_value, FIXO)
+        self.assertEqual(len(self.eventos), 1)
+        self.assertEqual(self.eventos[0]["dur"], 30)
 
 
 if __name__ == "__main__":

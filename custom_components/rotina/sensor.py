@@ -11,7 +11,8 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .services import _areas, _dt, _num
+from .logic import dia_logico
+from .services import _areas, _dt, _hora, _num
 
 SENSORES = {
     "agua_hoje": "agua hoje (L)",
@@ -27,10 +28,17 @@ SENSORES = {
     "estudo_relatorio": "relatorio de estudo",
 }
 
-# Dependem de tempo externo (temperatura, input_datetime, virada de semana):
+# Dependem de tempo externo (temperatura, input_datetime, virada de dia/semana):
 # sem polling, ficam congelados ate o proximo toque. Um tick de seguranca
 # a cada 5 min recalcula so estes.
-SENSORES_TEMPORAIS = {"corrente_dente", "meta_agua_hoje", "estudo_semana"}
+SENSORES_TEMPORAIS = {
+    "agua_hoje",
+    "corrente_dente",
+    "dente_hoje",
+    "meta_agua_hoje",
+    "estudo_semana",
+    "estudo_relatorio",
+}
 
 
 async def async_setup_entry(
@@ -130,9 +138,17 @@ class RotinaSensor(SensorEntity):
     def _recalcular(self) -> None:
         d = self._d
         chave = self.chave
+        agora = dt_util.now()
 
         if chave == "agua_hoje":
-            self._attr_native_value = round(_num(d, "agua_hoje") / 1000, 2)
+            dia, _, _ = self._dia_logico(agora)
+            registrado = _dt(d, "agua_dia")
+            total = _num(d, "agua_hoje")
+            # o contador so zera no primeiro copo; o sensor nao pode mostrar
+            # o total de ontem entre a virada e o primeiro toque
+            if registrado is not None and dt_util.as_local(registrado).date() != dia:
+                total = 0
+            self._attr_native_value = round(total / 1000, 2)
         elif chave == "meta_agua_hoje":
             base = _num(d, "meta_agua") or 2000
             estado = self.hass.states.get("sensor.temperatura_maxima_hoje")
@@ -143,7 +159,14 @@ class RotinaSensor(SensorEntity):
             extra = 0 if temperatura < -900 or temperatura <= 26 else min((temperatura - 26) * 50, 400)
             self._attr_native_value = round((base + extra) / 1000, 2)
         elif chave == "dente_hoje":
-            self._attr_native_value = int(_num(d, "dente_hoje"))
+            dia, h, m = self._dia_logico(agora)
+            ultima = _dt(d, "ultima_escovada")
+            hoje = 0
+            if ultima is not None:
+                dia_ultima, _ = dia_logico(dt_util.as_local(ultima), h, m)
+                if dia_ultima == dia:
+                    hoje = int(_num(d, "dente_hoje"))
+            self._attr_native_value = hoje
         elif chave == "corrente_dente":
             self._attr_native_value = self._corrente(d)
         elif chave == "recorde_dente":
@@ -155,9 +178,22 @@ class RotinaSensor(SensorEntity):
         elif chave in ("estudo_total", "estudo_semana", "estudo_minutos"):
             sufixo = {"estudo_total": "total", "estudo_semana": "semana", "estudo_minutos": "minutos"}[chave]
             total = sum(_num(d, f"estudo_area_{a}_{sufixo}") for a in _areas(d))
+            # a virada da semana ISO so acontece no proximo estudo; o sensor
+            # nao pode exibir a semana passada ate la
+            if chave == "estudo_semana" and not self._mesma_semana(_dt(d, "estudo_semana_ref")):
+                total = 0
             self._attr_native_value = int(total)
         elif chave == "estudo_relatorio":
             self._attr_native_value = self._relatorio(d)
+
+    def _dia_logico(self, agora):
+        h, m = _hora(self.hass, self._slug, "inicio_dia", (4, 0))
+        return dia_logico(agora, h, m)[0], h, m
+
+    def _mesma_semana(self, ref) -> bool:
+        if ref is None:
+            return False
+        return dt_util.as_local(ref).strftime("%G-%V") == dt_util.now().strftime("%G-%V")
 
     def _corrente(self, d: dict) -> int:
         estado = self.hass.states.get(f"input_datetime.{self._slug}_inicio_dia")
@@ -195,10 +231,12 @@ class RotinaSensor(SensorEntity):
                 nome = a
         if ultima is None:
             return "Ainda sem sessoes. O primeiro toque so precisa acontecer - nao precisa ser bom."
-        semana = int(sum(_num(d, f"estudo_area_{a}_semana") for a in areas))
+        semana = 0
+        if self._mesma_semana(_dt(d, "estudo_semana_ref")):
+            semana = int(sum(_num(d, f"estudo_area_{a}_semana") for a in areas))
         plural = "sessao" if total == 1 else "sessoes"
         return (
             f"**{int(total)} {plural}** no acumulado - {int(minutos)} min\n"
             f"Semana: {semana} sessoes\n"
-            f"Ultima: {ultima.strftime('%d/%m %H:%M')} ({nome.capitalize()})"
+            f"Ultima: {dt_util.as_local(ultima).strftime('%d/%m %H:%M')} ({nome.capitalize()})"
         )
