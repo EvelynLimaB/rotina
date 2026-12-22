@@ -8,10 +8,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_call_later
 
-from .const import DOMAIN, PLATFORMS
+from .const import DOMAIN, NOTIFY_DESLIGADO, PLATFORMS
 from .dashboard import ARQUIVO, SCRIPT_DA_CASA, aplicar, texto
-from . import pacote
+from . import pacote, packages_config
 from .pacote import ARQUIVO as PACOTE
 from .services import async_setup_services
 
@@ -117,19 +118,24 @@ async def _usuario_da_pessoa(hass: HomeAssistant, entry: ConfigEntry) -> str | N
     return None
 
 
-async def _notify_da_pessoa(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
-    """Servico notify do aparelho da pessoa.
+async def _notify_da_pessoa(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> tuple[str | None, bool]:
+    """(servico notify, resolvido) do aparelho da pessoa.
 
-    Escolha explicita (options ou data) vence. Sem escolha, casa pelo slug:
-    mobile_app_<slug> ou mobile_app_<slug>_* (unico candidato). Assim quem foi
-    criado antes de o celular registrar no app ganha lembretes sozinho.
+    Escolha explicita (options ou data) vence; `-` = Desligado (sem lembretes,
+    conta como resolvido). Sem escolha, casa pelo slug: mobile_app_<slug> ou
+    mobile_app_<slug>_* (unico candidato). Assim quem foi criado antes de o
+    celular registrar no app ganha lembretes sozinho.
     """
     for origem in (entry.options, entry.data):
         escolhido = origem.get("notify")
         if escolhido:
+            if escolhido == NOTIFY_DESLIGADO:
+                return None, True
             # Nao consulta hass.services aqui: no boot a entry pode carregar
             # antes do mobile_app registrar notify.mobile_app_*.
-            return escolhido
+            return escolhido, True
 
     slug = entry.data["slug"]
     servicos = hass.services.async_services().get("notify", {})
@@ -144,7 +150,7 @@ async def _notify_da_pessoa(hass: HomeAssistant, entry: ConfigEntry) -> str | No
             slug,
             candidatos[0],
         )
-        return candidatos[0]
+        return candidatos[0], True
     if len(candidatos) > 1:
         _LOGGER.warning(
             "rotina: %s tem varios notify mobile_app_%s_* (%s); escolha o aparelho nas opcoes",
@@ -152,7 +158,7 @@ async def _notify_da_pessoa(hass: HomeAssistant, entry: ConfigEntry) -> str | No
             slug,
             ", ".join(candidatos),
         )
-    return None
+    return None, False
 
 
 URL_DASHBOARD = "rotina"
@@ -230,6 +236,7 @@ async def _atualiza_dashboard(
             if entry.entry_id == excluir:
                 continue
             slug = entry.data["slug"]
+            notify, notify_ok = await _notify_da_pessoa(hass, entry)
             pessoas.append(
                 {
                     "slug": slug,
@@ -240,7 +247,8 @@ async def _atualiza_dashboard(
                         f"input_datetime.{slug}_hora_banho"
                     )
                     is not None,
-                    "notify": await _notify_da_pessoa(hass, entry),
+                    "notify": notify,
+                    "notify_ok": notify_ok,
                 }
             )
         if not pessoas:
@@ -261,20 +269,100 @@ async def _atualiza_dashboard(
                 nome_arquivo,
             )
 
-    _avisa_pacotes(hass, pessoas, pacote_resultado)
+    estado_packages, backup = await hass.async_add_executor_job(
+        packages_config.garantir, hass
+    )
+    if estado_packages == "editado":
+        ir.async_delete_issue(hass, DOMAIN, "packages_ausente")
+        _avisa_reinicio(hass, backup)
+    elif estado_packages == "falhou":
+        _avisa_pacotes(hass, pessoas, pacote_resultado, forcar=True)
+    else:
+        _avisa_pacotes(hass, pessoas, pacote_resultado)
+    _avisa_notificacao(hass, pessoas)
     _registra_painel(hass)
     return resultado in ("criado", "escrito") or pacote_resultado in ("criado", "escrito")
 
 
+def _avisa_reinicio(hass: HomeAssistant, backup: str) -> None:
+    """O configuration.yaml ganhou `packages`: reinicia uma vez para ativar."""
+    base = hass.data.setdefault(DOMAIN, {})
+    if base.get("reinicio_agendado"):
+        return
+    base["reinicio_agendado"] = True
+    _LOGGER.warning(
+        "rotina: configuration.yaml atualizado com `packages` (backup em backups/%s); "
+        "reiniciando o Home Assistant em 5 s para ativar os lembretes",
+        backup,
+    )
+    try:
+        from homeassistant.components import persistent_notification
+
+        persistent_notification.async_create(
+            hass,
+            "A Rotina adicionou `packages: !include_dir_named packages` ao "
+            f"configuration.yaml (backup em backups/{backup}). O Home Assistant "
+            "vai reiniciar em alguns segundos para ativar os lembretes.",
+            title="Rotina: reiniciando para ativar",
+            notification_id="rotina_reinicio",
+        )
+    except Exception:  # noqa: BLE001 - aviso e opcional
+        pass
+
+    async def _reiniciar(_now) -> None:
+        try:
+            await hass.services.async_call("homeassistant", "restart", blocking=False)
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning(
+                "rotina: nao consegui reiniciar automaticamente; reinicie o Home Assistant",
+                exc_info=True,
+            )
+            try:
+                ir.async_create_issue(
+                    hass,
+                    DOMAIN,
+                    "reiniciar_necessario",
+                    is_fixable=False,
+                    is_persistent=False,
+                    severity=ir.IssueSeverity.WARNING,
+                    translation_key="reiniciar_necessario",
+                )
+            except Exception:  # noqa: BLE001
+                _LOGGER.debug("rotina: nao consegui criar o reparo reiniciar_necessario", exc_info=True)
+
+    async_call_later(hass, 5, _reiniciar)
+
+
+def _avisa_notificacao(hass: HomeAssistant, pessoas: list[dict]) -> None:
+    """Quem nao tem aparelho resolvido nem escolheu Desligado ganha reparo."""
+    faltando = [p["nome"] for p in pessoas if not p.get("notify_ok", True)]
+    try:
+        if faltando:
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                "sem_notificacao",
+                is_fixable=False,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="sem_notificacao",
+                translation_placeholders={"pessoas": ", ".join(faltando)},
+            )
+        else:
+            ir.async_delete_issue(hass, DOMAIN, "sem_notificacao")
+    except Exception:  # noqa: BLE001
+        _LOGGER.debug("rotina: nao consegui atualizar o reparo sem_notificacao", exc_info=True)
+
+
 def _avisa_pacotes(
-    hass: HomeAssistant, pessoas: list[dict], resultado: str
+    hass: HomeAssistant, pessoas: list[dict], resultado: str, forcar: bool = False
 ) -> None:
     """Sem `homeassistant.packages`, o arquivo gerado e ignorado no boot.
 
     O sinal observavel: o pacote ja existia (nada mudou agora) e mesmo assim os
     helpers nao entraram no estado. Nao ha falso positivo na primeira gravacao.
     """
-    if resultado != "igual":
+    if resultado != "igual" and not forcar:
         return
     faltando = [
         p["slug"]

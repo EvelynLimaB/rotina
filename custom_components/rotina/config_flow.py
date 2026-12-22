@@ -8,7 +8,7 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
 
-from .const import DOMAIN
+from .const import DOMAIN, NOTIFY_DESLIGADO
 
 SEM = ""
 # o slug vira prefixo de todo entity_id; fora deste alfabeto, o Home Assistant
@@ -29,11 +29,19 @@ async def _usuarios(hass: HomeAssistant) -> dict[str, str]:
 
 
 def _notificacoes(hass: HomeAssistant) -> dict[str, str]:
-    """Servicos notify disponiveis. Vazio = detectar automaticamente pelo slug."""
+    """Aparelhos notify disponiveis. Vazio = detectar automaticamente pelo slug."""
     servicos = hass.services.async_services().get("notify", {})
-    opcoes = {SEM: "Automatico (mobile_app do slug)"}
+    opcoes = {
+        SEM: "Automatico (mobile_app do slug)",
+        NOTIFY_DESLIGADO: "Desligado (sem lembretes)",
+    }
     for nome in sorted(servicos):
-        opcoes[nome] = nome
+        if nome == "persistent_notification":
+            continue
+        if nome.startswith("mobile_app_"):
+            opcoes[nome] = f"App Home Assistant: {nome[len('mobile_app_'):]}"
+        else:
+            opcoes[nome] = nome
     return opcoes
 
 
@@ -119,7 +127,10 @@ class RotinaOptionsFlow(config_entries.OptionsFlow):
             )
 
         dono = entry.options.get("user_id", entry.data.get("user_id", SEM)) or SEM
+        opcoes_notify = _notificacoes(self.hass)
         aparelho = entry.options.get("notify", entry.data.get("notify", SEM)) or SEM
+        if aparelho not in opcoes_notify:
+            aparelho = SEM
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -129,7 +140,7 @@ class RotinaOptionsFlow(config_entries.OptionsFlow):
                         await _usuarios(self.hass)
                     ),
                     vol.Optional("notify", default=aparelho): vol.In(
-                        _notificacoes(self.hass)
+                        opcoes_notify
                     ),
                 }
             ),

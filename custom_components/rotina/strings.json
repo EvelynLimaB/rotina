@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Novo perfil de rotina",
-        "description": "Cria as entidades de uma pessoa. O slug vira prefixo dos entity_ids. Usuario e aparelho vazios sao detectados automaticamente pelo nome/slug.",
+        "description": "Cria as entidades de uma pessoa. O slug vira prefixo dos entity_ids. Usuario vazio e detectado pelo nome; aparelho vazio e detectado pelo slug (mobile_app do app Home Assistant).",
         "data": {
           "slug": "Slug (ex: ellie)",
           "nome": "Nome",
@@ -33,7 +33,15 @@
   "issues": {
     "packages_ausente": {
       "title": "Rotina: pacotes do Home Assistant nao configurados",
-      "description": "O arquivo {arquivo} foi gerado, mas os helpers da rotina nao carregaram. Adicione `homeassistant: packages: !include_dir_named packages` ao configuration.yaml (e crie a pasta packages/ em /config se nao existir) e reinicie o Home Assistant."
+      "description": "O arquivo {arquivo} foi gerado, mas os helpers da rotina nao carregaram e a integracao nao conseguiu adicionar `homeassistant: packages: !include_dir_named packages` ao configuration.yaml sozinha. Acrescente essa linha ao configuration.yaml (e crie a pasta packages/ em /config se nao existir) e reinicie o Home Assistant."
+    },
+    "reiniciar_necessario": {
+      "title": "Rotina: reinicie o Home Assistant para ativar os lembretes",
+      "description": "O configuration.yaml ja foi atualizado com `packages`, mas o reinicio automatico falhou. Reinicie o Home Assistant em Configuracoes -> Sistema -> Reiniciar."
+    },
+    "sem_notificacao": {
+      "title": "Rotina: sem aparelho de notificacao para {pessoas}",
+      "description": "Instale o app do Home Assistant no celular dessas pessoas. Se o aparelho tiver um nome diferente do slug do perfil, escolha o aparelho em Configurar -> Rotina (ou escolha Desligado para nao receber lembretes)."
     }
   }
 }

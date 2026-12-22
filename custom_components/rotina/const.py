@@ -1,5 +1,6 @@
 DOMAIN = "rotina"
 PLATFORMS = ["number", "datetime", "text", "select", "sensor"]
+NOTIFY_DESLIGADO = "-"
 
 NUMBERS = {
     "agua_hoje": {"name": "agua hoje", "min": 0, "max": 8000, "step": 1, "unit": "ml", "initial": 0},

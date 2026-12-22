@@ -31,9 +31,16 @@ prefixo dos `entity_id`: `number.<slug>_agua_hoje`, `datetime.<slug>_ultima_agua
   YAML, e o painel é registrado na barra lateral pela integração.
 - **pacote gerado** (`packages/rotina.yaml`): `input_datetime` por pessoa,
   lembretes de água/banho/cabelo/escovação no aparelho escolhido e um único
-  tratador dos botões da notificação. Sem aparelho configurado, nenhuma
-  automação é gerada; sem escolha explícita, o `notify` é resolvido sozinho
-  pelo único `mobile_app_<slug>_*` do usuário.
+  tratador dos botões da notificação. Sem aparelho configurado (ou com o
+  aparelho em **Desligado**), nenhuma automação é gerada; sem escolha explícita,
+  o `notify` é resolvido sozinho pelo único `mobile_app_<slug>_*` do usuário.
+  Sem `homeassistant.packages` no `configuration.yaml`, a integração acrescenta
+  a linha sozinha (com backup e validação do YAML) e reinicia o HA uma vez para
+  ativar; se não conseguir, mostra o reparo `packages_ausente`.
+- **aparelho escolhido na mão**: config e opções listam **Automático**,
+  **Desligado** e os serviços `notify.*` (aparelhos do app aparecem como
+  "App Home Assistant: <aparelho>"). Quem fica sem aparelho resolvido e não
+  escolheu Desligado aparece no reparo `sem_notificacao`.
 - ambos os arquivos começam com um marcador; um arquivo sem o marcador é tratado
   como edição manual e **não** é sobrescrito.
 
@@ -52,8 +59,8 @@ reiniciar o HA
 Configurações -> Dispositivos e serviços -> Adicionar integração -> Rotina
 ```
 
-Para outra casa, siga [INSTALAR.md](INSTALAR.md) — HACS, uma linha de `packages:`
-e a entry. O resto é gerado.
+Para outra casa, siga [INSTALAR.md](INSTALAR.md) — HACS e a entry. O resto é
+gerado (a linha de `packages:` é acrescentada pela própria integração).
 
 ## Leitor do ledger (`analysis/ledger.py`)
 
@@ -75,10 +82,14 @@ semanas sem registro, e separa `semanas_com_estudo`.
 ## Testes
 
 ```bash
-python -m unittest discover -s tests -v   # unidade (69)
-pytest -q                                  # suite completa (79)
+pytest -q                                  # suite completa (151)
 ```
 
+- **12** novos em `tests/test_rotina_v025.py`: `packages_config` (inserção no
+  `configuration.yaml`, backup, validação, casos em que não mexe), opções de
+  aparelho (Automático / Desligado / rótulo amigável), fluxo salvando
+  `Desligado` sem gerar `notify.-`, reparo `sem_notificacao` e agendamento do
+  reinício automático.
 - **17** de lógica pura: dia lógico, água, minutos, corrente com folga, áreas.
 - **8** do leitor: parse de iCalendar, linha continuada, semana, janela vazia.
 - **14** de política: percentil, teto/piso, escalonamento gradual, as três
@@ -92,7 +103,7 @@ pytest -q                                  # suite completa (79)
   + `pytest-homeassistant-custom-component`): entry, entidades, serviços, água,
   dente, estudo, área inválida, pessoa inexistente, options flow e remoção.
 
-O CI roda os 35 em cada push (`.github/workflows/tests.yml`).
+O CI roda toda a suíte (`pytest -q`) em cada push (`.github/workflows/tests.yml`).
 
 **Lacuna conhecida:** o harness `pytest-homeassistant-custom-component` está pinado
 em `0.13.357`, que corresponde ao HA **2026.8.3** — a última release do pacote.
