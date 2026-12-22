@@ -3,9 +3,11 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_SERVICE_REGISTERED
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN, PLATFORMS
 from .dashboard import ARQUIVO, SCRIPT_DA_CASA, aplicar, texto
@@ -21,6 +23,37 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config) -> bool:
     hass.data.setdefault(DOMAIN, {"by_slug": {}, "entries": {}})
     await async_setup_services(hass)
+
+    async def _regera(event=None) -> None:
+        """No boot e quando um notify mobile_app aparece, refaz pacote/automacoes.
+
+        A entry pode ser carregada antes do mobile_app registrar
+        notify.mobile_app_*, entao a resolucao automatica de aparelho so ve o
+        servico depois; sem isso a pessoa ficaria sem lembretes ate um restart.
+        """
+        mudou = await _atualiza_dashboard(hass)
+        if mudou and hass.services.has_service("automation", "reload"):
+            try:
+                await hass.services.async_call("automation", "reload", blocking=False)
+            except Exception:  # noqa: BLE001
+                _LOGGER.debug("rotina: falha ao recarregar automacoes", exc_info=True)
+
+    @callback
+    def _agenda_regera(_event=None) -> None:
+        """Agenda _regera no loop do HA (o evento pode vir de outra thread)."""
+        hass.loop.call_soon_threadsafe(hass.async_create_task, _regera())
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _agenda_regera)
+
+    @callback
+    def _servico_registrado(event) -> None:
+        if event.data.get("domain") != "notify":
+            return
+        if not str(event.data.get("service", "")).startswith("mobile_app_"):
+            return
+        _agenda_regera()
+
+    hass.bus.async_listen(EVENT_SERVICE_REGISTERED, _servico_registrado)
     return True
 
 
@@ -61,10 +94,8 @@ async def _usuario_da_pessoa(hass: HomeAssistant, entry: ConfigEntry) -> str | N
     usuarios = await hass.auth.async_get_users()
 
     for origem in (entry.options, entry.data):
-        if "user_id" in origem:
-            escolhido = origem["user_id"] or None
-            if escolhido is None:
-                return None
+        escolhido = origem.get("user_id") or None
+        if escolhido:
             if any(u.id == escolhido for u in usuarios):
                 return escolhido
             _LOGGER.warning(
@@ -83,6 +114,44 @@ async def _usuario_da_pessoa(hass: HomeAssistant, entry: ConfigEntry) -> str | N
         "rotina: nenhum usuario do HA chamado '%s'; bloco visivel para todos",
         entry.data["nome"],
     )
+    return None
+
+
+async def _notify_da_pessoa(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
+    """Servico notify do aparelho da pessoa.
+
+    Escolha explicita (options ou data) vence. Sem escolha, casa pelo slug:
+    mobile_app_<slug> ou mobile_app_<slug>_* (unico candidato). Assim quem foi
+    criado antes de o celular registrar no app ganha lembretes sozinho.
+    """
+    for origem in (entry.options, entry.data):
+        escolhido = origem.get("notify")
+        if escolhido:
+            # Nao consulta hass.services aqui: no boot a entry pode carregar
+            # antes do mobile_app registrar notify.mobile_app_*.
+            return escolhido
+
+    slug = entry.data["slug"]
+    servicos = hass.services.async_services().get("notify", {})
+    candidatos = sorted(
+        nome
+        for nome in servicos
+        if nome == f"mobile_app_{slug}" or nome.startswith(f"mobile_app_{slug}_")
+    )
+    if len(candidatos) == 1:
+        _LOGGER.info(
+            "rotina: %s usa notify.%s automaticamente (unico mobile_app do slug)",
+            slug,
+            candidatos[0],
+        )
+        return candidatos[0]
+    if len(candidatos) > 1:
+        _LOGGER.warning(
+            "rotina: %s tem varios notify mobile_app_%s_* (%s); escolha o aparelho nas opcoes",
+            slug,
+            slug,
+            ", ".join(candidatos),
+        )
     return None
 
 
@@ -171,17 +240,17 @@ async def _atualiza_dashboard(
                         f"input_datetime.{slug}_hora_banho"
                     )
                     is not None,
-                    "notify": entry.options.get("notify", entry.data.get("notify")),
+                    "notify": await _notify_da_pessoa(hass, entry),
                 }
             )
         if not pessoas:
-            return
+            return False
         resultado, pacote_resultado = await hass.async_add_executor_job(
             _escreve, hass, pessoas
         )
     except Exception:  # noqa: BLE001 - arquivos gerados nao impedem o setup
         _LOGGER.exception("rotina: falha ao gerar dashboard/pacote")
-        return
+        return False
 
     for nome_arquivo, resultado in ((ARQUIVO, resultado), (PACOTE, pacote_resultado)):
         if resultado in ("criado", "escrito"):
@@ -194,6 +263,7 @@ async def _atualiza_dashboard(
 
     _avisa_pacotes(hass, pessoas, pacote_resultado)
     _registra_painel(hass)
+    return resultado in ("criado", "escrito") or pacote_resultado in ("criado", "escrito")
 
 
 def _avisa_pacotes(
@@ -212,6 +282,7 @@ def _avisa_pacotes(
         if hass.states.get(f"input_datetime.{p['slug']}_inicio_dia") is None
     ]
     if not faltando:
+        ir.async_delete_issue(hass, DOMAIN, "packages_ausente")
         return
     base = hass.data.setdefault(DOMAIN, {})
     if base.get("aviso_packages"):
@@ -224,6 +295,19 @@ def _avisa_pacotes(
         PACOTE,
         ", ".join(faltando),
     )
+    try:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            "packages_ausente",
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="packages_ausente",
+            translation_placeholders={"arquivo": PACOTE},
+        )
+    except Exception:  # noqa: BLE001 - registro de reparo nao pode derrubar setup
+        _LOGGER.debug("rotina: nao consegui criar o reparo packages_ausente", exc_info=True)
 
 
 async def _reconfigura(hass: HomeAssistant, entry: ConfigEntry) -> None:

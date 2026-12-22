@@ -3,13 +3,13 @@
     "step": {
       "user": {
         "title": "Novo perfil de rotina",
-        "description": "Cria as entidades de uma pessoa. O slug vira prefixo dos entity_ids.",
+        "description": "Cria as entidades de uma pessoa. O slug vira prefixo dos entity_ids. Usuario e aparelho vazios sao detectados automaticamente pelo nome/slug.",
         "data": {
           "slug": "Slug (ex: ellie)",
           "nome": "Nome",
           "areas": "Areas de estudo, separadas por virgula",
-          "user_id": "Usuario do Home Assistant que ve o bloco",
-          "notify": "Aparelho para lembretes (servico notify)"
+          "user_id": "Usuario do Home Assistant que ve o bloco (vazio = detecta pelo nome)",
+          "notify": "Aparelho para lembretes (vazio = detecta o mobile_app do slug)"
         }
       }
     },
@@ -24,10 +24,16 @@
         "description": "Areas separadas por virgula. Remover uma area apaga os contadores dela.",
         "data": {
           "areas": "Areas de estudo",
-          "user_id": "Usuario do Home Assistant que ve o bloco",
-          "notify": "Aparelho para lembretes (servico notify)"
+          "user_id": "Usuario do Home Assistant que ve o bloco (vazio = detecta pelo nome)",
+          "notify": "Aparelho para lembretes (vazio = detecta o mobile_app do slug)"
         }
       }
+    }
+  },
+  "issues": {
+    "packages_ausente": {
+      "title": "Rotina: pacotes do Home Assistant nao configurados",
+      "description": "O arquivo {arquivo} foi gerado, mas os helpers da rotina nao carregaram. Adicione `homeassistant: packages: !include_dir_named packages` ao configuration.yaml (e crie a pasta packages/ em /config se nao existir) e reinicie o Home Assistant."
     }
   }
 }

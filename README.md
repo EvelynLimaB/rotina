@@ -30,8 +30,10 @@ prefixo dos `entity_id`: `number.<slug>_agua_hoje`, `datetime.<slug>_ultima_agua
   com as áreas de estudo dela. Criar a entry e reiniciar basta — não se edita
   YAML, e o painel é registrado na barra lateral pela integração.
 - **pacote gerado** (`packages/rotina.yaml`): `input_datetime` por pessoa,
-  lembretes de água/banho/cabelo no aparelho escolhido e um único tratador dos
-  botões da notificação. Sem aparelho configurado, nenhuma automação é gerada.
+  lembretes de água/banho/cabelo/escovação no aparelho escolhido e um único
+  tratador dos botões da notificação. Sem aparelho configurado, nenhuma
+  automação é gerada; sem escolha explícita, o `notify` é resolvido sozinho
+  pelo único `mobile_app_<slug>_*` do usuário.
 - ambos os arquivos começam com um marcador; um arquivo sem o marcador é tratado
   como edição manual e **não** é sobrescrito.
 

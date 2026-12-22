@@ -18,7 +18,7 @@ SLUG_VALIDO = re.compile(r"^[a-z0-9_]+$")
 
 async def _usuarios(hass: HomeAssistant) -> dict[str, str]:
     """Usuarios do HA como escolha -> id. Sem usuarios de sistema."""
-    opcoes = {SEM: "Nenhum (bloco visivel para todos)"}
+    opcoes = {SEM: "Automatico (detectar pelo nome)"}
     for usuario in await hass.auth.async_get_users():
         if getattr(usuario, "system_generated", False):
             continue
@@ -29,9 +29,9 @@ async def _usuarios(hass: HomeAssistant) -> dict[str, str]:
 
 
 def _notificacoes(hass: HomeAssistant) -> dict[str, str]:
-    """Servicos notify disponiveis. Vazio = pessoa sem lembretes."""
+    """Servicos notify disponiveis. Vazio = detectar automaticamente pelo slug."""
     servicos = hass.services.async_services().get("notify", {})
-    opcoes = {SEM: "Nenhum (sem lembretes)"}
+    opcoes = {SEM: "Automatico (mobile_app do slug)"}
     for nome in sorted(servicos):
         opcoes[nome] = nome
     return opcoes

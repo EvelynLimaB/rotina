@@ -156,12 +156,14 @@ def _dia_logico(agora: datetime, corte_hora: int, corte_min: int):
 
 # ---------------------------------------------------------------- calendario
 
-def _config_radicale() -> dict:
-    conf = {
-        "base": "http://100.81.206.22:5232",
-        "user": "eve",
-        "passfile": "/config/.radicale_pass",
-    }
+def _config_radicale() -> dict | None:
+    """Le /config/radicale.conf (base, user, passfile).
+
+    O calendario e opcional: sem o arquivo (ou faltando campo), nao ha destino
+    padrao. Antes havia um fallback fixo para a instancia da Eve, o que numa
+    instalacao nova tentaria gravar no servidor errado.
+    """
+    conf: dict[str, str] = {}
     try:
         with open("/config/radicale.conf", "r", encoding="utf-8") as f:
             for linha in f:
@@ -170,7 +172,9 @@ def _config_radicale() -> dict:
                     k, v = linha.split("=", 1)
                     conf[k.strip()] = v.strip()
     except FileNotFoundError:
-        pass
+        return None
+    if not all(conf.get(k) for k in ("base", "user", "passfile")):
+        return None
     return conf
 
 
@@ -200,6 +204,9 @@ def _put_evento(slug: str, resumo: str, dur: int, uid: str | None, inicio_ts, fi
         return ""
 
     conf = _config_radicale()
+    if conf is None:
+        _LOGGER.debug("rotina: calendario nao configurado (/config/radicale.conf); evento ignorado")
+        return ""
     with open(conf["passfile"], "r", encoding="utf-8") as f:
         senha = f.read().strip()
 

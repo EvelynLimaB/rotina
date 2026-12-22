@@ -55,7 +55,7 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(
             ids, ["rotina_lara_desenho_resumo", "rotina_lara_desenho_webhook"]
         )
-        self.assertNotIn("input_number", dados)
+        self.assertIn("input_number", dados)
 
 
 class TestAutomacoes(unittest.TestCase):
@@ -63,14 +63,29 @@ class TestAutomacoes(unittest.TestCase):
         self.dados = gerar(PESSOAS)
         self.ids = [a["id"] for a in self.dados["automation"]]
 
-    def test_tres_lembretes_por_pessoa_com_aviso(self):
+    def test_lembretes_por_pessoa_com_aviso(self):
         self.assertIn("rotina_eve_lembrete_agua", self.ids)
         self.assertIn("rotina_eve_lembrete_banho", self.ids)
         self.assertIn("rotina_eve_lembrete_cabelo", self.ids)
+        self.assertIn("rotina_eve_lembrete_dente", self.ids)
         self.assertIn("rotina_eve_banho_aberto", self.ids)
         self.assertIn("rotina_eve_estudo_aberto", self.ids)
         self.assertFalse(
             any(i.startswith("rotina_lara_") and "desenho" not in i for i in self.ids)
+        )
+
+    def test_lembrete_de_escovacao(self):
+        dente = next(
+            a for a in self.dados["automation"] if a["id"] == "rotina_eve_lembrete_dente"
+        )
+        self.assertEqual(
+            dente["triggers"][0],
+            {"trigger": "time", "at": "input_datetime.eve_hora_banho"},
+        )
+        self.assertIn("number.eve_dente_hoje", dente["conditions"][0]["value_template"])
+        acoes = dente["actions"][0]["data"]["data"]["actions"]
+        self.assertEqual(
+            acoes[0], {"action": "REGISTRAR_DENTE:eve", "title": "Escovei"}
         )
 
     def test_watchdog_do_banho_botao_descarta(self):
@@ -118,6 +133,7 @@ class TestAutomacoes(unittest.TestCase):
                 "rotina.agua_registrar",
                 "rotina.banho_registrar",
                 "rotina.cabelo_registrar",
+                "rotina.dente_escovar",
                 "rotina.banho_descartar",
                 "rotina.estudo_encerrar",
             },
@@ -149,6 +165,7 @@ class TestAutomacoes(unittest.TestCase):
                 "script.agua_registrar",
                 "script.registrar_banho",
                 "script.registrar_cabelo",
+                "script.dente_escovar",
                 "rotina.banho_descartar",
                 "script.estudo_encerrar",
             },

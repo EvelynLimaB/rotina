@@ -189,6 +189,44 @@ def _cabelo(slug: str, nome: str, notify: str) -> dict[str, Any]:
     }
 
 
+def _dente(slug: str, nome: str, notify: str) -> dict[str, Any]:
+    """Avisa no horario do banho se ainda nao houve escovacao hoje."""
+    return {
+        "id": f"rotina_{slug}_lembrete_dente",
+        "alias": f"{nome}: lembrete de escovacao",
+        "description": "Avisa no horario do banho se ainda nao houver escovacao hoje.",
+        "triggers": [
+            {"trigger": "time", "at": f"input_datetime.{slug}_hora_banho"}
+        ],
+        "conditions": [
+            {
+                "condition": "template",
+                "value_template": (
+                    f"{{{{ states('number.{slug}_dente_hoje') | int(0) == 0 }}}}"
+                ),
+            }
+        ],
+        "actions": [
+            {
+                "action": f"notify.{notify}",
+                "data": {
+                    "title": "Escovacao",
+                    "message": "Ainda sem escovacao hoje. Bora escovar os dentes?",
+                    "data": {
+                        "actions": [
+                            {
+                                "action": f"REGISTRAR_DENTE:{slug}",
+                                "title": "Escovei",
+                            }
+                        ]
+                    },
+                },
+            }
+        ],
+        "mode": "single",
+    }
+
+
 def _banho_aberto(slug: str, nome: str, notify: str) -> dict[str, Any]:
     """Avisa quando o banho fica aberto por 2h (esquecimento de fechar)."""
     return {
@@ -330,6 +368,15 @@ def _tratador(acao: Callable[[str], str]) -> dict[str, Any]:
                         ],
                     },
                     {
+                        "conditions": "{{ tipo == 'REGISTRAR_DENTE' }}",
+                        "sequence": [
+                            {
+                                "action": acao("dente_escovar"),
+                                "data": {"pessoa": "{{ pessoa }}"},
+                            }
+                        ],
+                    },
+                    {
                         "conditions": "{{ tipo == 'BANHO_DESCARTAR' }}",
                         "sequence": [
                             {
@@ -424,14 +471,16 @@ def gerar(
             continue
         com_aviso += 1
         automacoes.extend([_agua(slug, nome, notify), _banho(slug, nome, notify),
-                           _cabelo(slug, nome, notify), _banho_aberto(slug, nome, notify),
+                           _cabelo(slug, nome, notify), _dente(slug, nome, notify),
+                           _banho_aberto(slug, nome, notify),
                            _estudo_aberto(slug, nome, notify)])
 
-    dados: dict[str, Any] = {"input_datetime": datahora}
-    if com_aviso:
+    dados: dict[str, Any] = {
+        "input_datetime": datahora,
         # Sem `initial`: o valor sobrevive ao restart (restaurado). Sem valor
-        # salvo, o template usa 8..22 como padrao.
-        dados["input_number"] = {
+        # salvo, o template usa 8..22 como padrao. Sempre presentes, para que
+        # adicionar o primeiro aparelho depois so precise recarregar automacoes.
+        "input_number": {
             "rotina_aviso_inicio": {
                 "name": "Rotina - hora de inicio dos avisos",
                 "min": 0,
@@ -444,7 +493,9 @@ def gerar(
                 "max": 23,
                 "step": 1,
             },
-        }
+        },
+    }
+    if com_aviso:
         automacoes.append(_tratador(acao))
     if automacoes:
         dados["automation"] = automacoes

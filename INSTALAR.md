@@ -55,9 +55,29 @@ chamam `rotina.*` — ou `script.*`, se a casa tiver esses scripts.
 
 ## 5. Calendário (opcional)
 
-Banho e estudo tentam gravar em `<slug>/realizado` no Radicale, usando
-`/config/radicale.conf` e `/config/.radicale_pass`. Sem esse arquivo, a gravação
-falha em silêncio e a rotina continua funcionando.
+Banho, estudo e desenho tentam gravar em `<slug>/realizado` no Radicale, lendo
+`/config/radicale.conf`:
+
+```ini
+base=http://SEU_SERVIDOR:5232
+user=SEU_USUARIO
+passfile=/config/.radicale_pass
+```
+
+O `passfile` contém a senha do Radicale (só para a integração; o arquivo não é
+lido pelo HA). Sem `/config/radicale.conf` ou faltando algum desses campos, a
+gravação é ignorada em silêncio e a rotina continua funcionando normalmente.
+
+## 5b. Avisos automáticos
+
+- Sem `notify` escolhido, a integração usa o único `mobile_app_<slug>_*` que
+  existir (ex.: `mobile_app_maria_cel`). Sem `user_id`, casa pelo nome do
+  usuário do HA. Se não houver candidato único, escolha manualmente nas opções.
+- Se `packages:` não estiver no `configuration.yaml`, os helpers não carregam e
+  o HA mostra um **reparo** (Configurações → Reparos) com o trecho a adicionar.
+- O celular precisa estar com o app Companion registrado para o `notify`
+  existir; se o app for instalado depois da entry, reinicie o HA (ou recarregue
+  a integração) para os lembretes serem gerados.
 
 ## 6. O que continua manual, e por quê
 
