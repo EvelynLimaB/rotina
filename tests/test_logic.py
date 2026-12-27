@@ -11,8 +11,31 @@ from logic import (  # noqa: E402
     dia_logico,
     minutos_entre,
     minutos_sessao,
+    normalizar_areas,
     novo_agua,
 )
+
+
+class TestNormalizarAreas(unittest.TestCase):
+    def test_espaco_acento_maiuscula(self):
+        self.assertEqual(
+            normalizar_areas("Inglês, Matemática, Programação de jogos"),
+            ["ingles", "matematica", "programacao_de_jogos"],
+        )
+
+    def test_deduplica_e_ignora_vazios(self):
+        self.assertEqual(normalizar_areas(" rust, RUST , , godot "), ["rust", "godot"])
+
+    def test_texto_vazio_devolve_lista_vazia(self):
+        self.assertEqual(normalizar_areas(""), [])
+        self.assertEqual(normalizar_areas(" , , "), [])
+
+    def test_aceita_lista_do_seletor(self):
+        self.assertEqual(
+            normalizar_areas(["Inglês", "Matemática", "Programação de jogos"]),
+            ["ingles", "matematica", "programacao_de_jogos"],
+        )
+        self.assertEqual(normalizar_areas([]), [])
 
 
 class TestDiaLogico(unittest.TestCase):

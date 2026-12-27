@@ -3,29 +3,28 @@
     "step": {
       "user": {
         "title": "Novo perfil de rotina",
-        "description": "Cria as entidades de uma pessoa. O slug vira prefixo dos entity_ids. Usuario vazio e detectado pelo nome; aparelho vazio e detectado pelo slug (mobile_app do app Home Assistant).",
+        "description": "Crie o perfil de uma pessoa. Preencha so o nome (ex.: Lilian) e, se quiser, os temas de estudo: digite um tema e aperte Enter para adicionar; clique no x para remover. O identificador das entidades e gerado sozinho a partir do nome.",
         "data": {
-          "slug": "Slug (ex: ellie)",
-          "nome": "Nome",
-          "areas": "Areas de estudo, separadas por virgula",
-          "user_id": "Usuario do Home Assistant que ve o bloco (vazio = detecta pelo nome)",
-          "notify": "Aparelho para lembretes (vazio = detecta o mobile_app do slug)"
+          "nome": "Nome (ex.: Lilian)",
+          "areas": "Temas de estudo (opcional)",
+          "user_id": "Usuario do Home Assistant que ve o bloco (vazio = detecta sozinho)",
+          "notify": "Aparelho para lembretes (vazio = detecta sozinho)"
         }
       }
     },
     "abort": {
-      "already_configured": "Ja existe um perfil com esse slug."
+      "already_configured": "Ja existe um perfil com esse nome. Use outro nome."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Editar perfil",
-        "description": "Areas separadas por virgula. Remover uma area apaga os contadores dela.",
+        "description": "Para adicionar um tema de estudo, digite o nome e aperte Enter; para remover, clique no x do tema. Remover um tema apaga os contadores dele.",
         "data": {
-          "areas": "Areas de estudo",
-          "user_id": "Usuario do Home Assistant que ve o bloco (vazio = detecta pelo nome)",
-          "notify": "Aparelho para lembretes (vazio = detecta o mobile_app do slug)"
+          "areas": "Temas de estudo",
+          "user_id": "Usuario do Home Assistant que ve o bloco (vazio = detecta sozinho)",
+          "notify": "Aparelho para lembretes (vazio = detecta sozinho)"
         }
       }
     }

@@ -1,19 +1,39 @@
 from __future__ import annotations
 
-import re
+from typing import Any
 
 import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 
 from .const import DOMAIN, NOTIFY_DESLIGADO
+from .logic import normalizar_areas
 
 SEM = ""
-# o slug vira prefixo de todo entity_id; fora deste alfabeto, o Home Assistant
-# slugifica o id por conta propria e o dashboard gerado aponta para o nada.
-SLUG_VALIDO = re.compile(r"^[a-z0-9_]+$")
+
+
+def _rotulo_area(area: str) -> str:
+    return area.replace("_", " ").capitalize()
+
+
+def _seletor_areas(opcoes: list[str]) -> SelectSelector:
+    """Lista de temas em chips: digite para adicionar, clique no x para remover."""
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[SelectOptionDict(value=a, label=_rotulo_area(a)) for a in opcoes],
+            multiple=True,
+            custom_value=True,
+            mode=SelectSelectorMode.DROPDOWN,
+        )
+    )
 
 
 async def _usuarios(hass: HomeAssistant) -> dict[str, str]:
@@ -29,10 +49,10 @@ async def _usuarios(hass: HomeAssistant) -> dict[str, str]:
 
 
 def _notificacoes(hass: HomeAssistant) -> dict[str, str]:
-    """Aparelhos notify disponiveis. Vazio = detectar automaticamente pelo slug."""
+    """Aparelhos notify disponiveis. Vazio = detectar automaticamente pelo apelido."""
     servicos = hass.services.async_services().get("notify", {})
     opcoes = {
-        SEM: "Automatico (mobile_app do slug)",
+        SEM: "Automatico (app do Home Assistant do apelido)",
         NOTIFY_DESLIGADO: "Desligado (sem lembretes)",
     }
     for nome in sorted(servicos):
@@ -46,37 +66,31 @@ def _notificacoes(hass: HomeAssistant) -> dict[str, str]:
 
 
 class RotinaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Um perfil por config entry."""
+    """Um perfil por config entry. O apelido tecnico (slug) sai do nome sozinho."""
 
     VERSION = 1
 
-    async def async_step_user(self, user_input=None) -> FlowResult:
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         erros: dict[str, str] = {}
 
         if user_input is not None:
-            slug = user_input["slug"].strip().lower().replace(" ", "_")
-            nome = user_input["nome"].strip()
+            nome = str(user_input.get("nome") or "").strip()
+            slug = (normalizar_areas(nome) or ["pessoa"])[0]
 
             if not nome:
                 erros["nome"] = "informe um nome"
-            if not SLUG_VALIDO.match(slug):
-                erros["slug"] = "use apenas letras minusculas, numeros e _"
 
             if not erros:
                 await self.async_set_unique_id(slug)
                 self._abort_if_unique_id_configured()
 
-                areas = [
-                    a.strip()
-                    for a in user_input.get("areas", "livre").split(",")
-                    if a.strip()
-                ]
+                areas = normalizar_areas(user_input.get("areas") or "livre") or ["livre"]
                 return self.async_create_entry(
                     title=nome,
                     data={
                         "slug": slug,
                         "nome": nome,
-                        "areas": areas or ["livre"],
+                        "areas": areas,
                         "user_id": user_input.get("user_id") or None,
                         "notify": user_input.get("notify") or None,
                     },
@@ -86,9 +100,8 @@ class RotinaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=vol.Schema(
                 {
-                    vol.Required("slug"): str,
                     vol.Required("nome"): str,
-                    vol.Optional("areas", default="livre"): str,
+                    vol.Optional("areas"): _seletor_areas(["livre"]),
                     vol.Optional("user_id", default=SEM): vol.In(
                         await _usuarios(self.hass)
                     ),
@@ -106,16 +119,14 @@ class RotinaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class RotinaOptionsFlow(config_entries.OptionsFlow):
-    """Edita as areas sem recriar a entry. Remover area apaga os contadores dela."""
+    """Edita os temas sem recriar a entry. Remover um tema apaga os contadores dele."""
 
-    async def async_step_init(self, user_input=None):
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         entry = self.config_entry
-        atuais = entry.options.get("areas", entry.data["areas"])
+        atuais = list(entry.options.get("areas", entry.data["areas"]))
 
         if user_input is not None:
-            areas = [a.strip() for a in user_input.get("areas", "").split(",") if a.strip()]
-            if not areas:
-                areas = list(atuais)
+            areas = normalizar_areas(user_input.get("areas")) or atuais
             return self.async_create_entry(
                 title="",
                 data={
@@ -135,7 +146,7 @@ class RotinaOptionsFlow(config_entries.OptionsFlow):
             step_id="init",
             data_schema=vol.Schema(
                 {
-                    vol.Required("areas", default=",".join(atuais)): str,
+                    vol.Required("areas", default=atuais): _seletor_areas(atuais),
                     vol.Optional("user_id", default=dono): vol.In(
                         await _usuarios(self.hass)
                     ),

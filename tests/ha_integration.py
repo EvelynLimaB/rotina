@@ -8,14 +8,16 @@ from custom_components.rotina.const import DOMAIN
 from custom_components.rotina import services as _svc
 
 
-async def _cria(hass: HomeAssistant, slug: str = "teste", areas: str = "livre,rust"):
+async def _cria(hass: HomeAssistant, nome: str = "Teste", areas="livre,rust"):
+    if isinstance(areas, str):
+        areas = [a.strip() for a in areas.split(",") if a.strip()]
     resultado = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     assert resultado["type"] == "form"
     resultado = await hass.config_entries.flow.async_configure(
         resultado["flow_id"],
-        {"slug": slug, "nome": "Teste", "areas": areas},
+        {"nome": nome, "areas": list(areas)},
     )
     await hass.async_block_till_done()
     assert resultado["type"] == "create_entry"
@@ -111,7 +113,7 @@ async def test_options_adiciona_area(hass: HomeAssistant):
     resultado = await hass.config_entries.options.async_init(entry.entry_id)
     assert resultado["type"] == "form"
     resultado = await hass.config_entries.options.async_configure(
-        resultado["flow_id"], {"areas": "livre,rust"}
+        resultado["flow_id"], {"areas": ["livre", "rust"]}
     )
     await hass.async_block_till_done()
 
@@ -126,41 +128,54 @@ async def test_remover_entry_remove_entidades(hass: HomeAssistant):
     assert hass.states.get("number.teste_agua_hoje") is None
 
 
-async def test_entity_id_usa_slug_e_nao_o_nome(hass: HomeAssistant):
-    """O nome do dispositivo pode ter espaco; o entity_id nao pode depender dele."""
+async def test_entity_id_vem_do_nome_normalizado(hass: HomeAssistant):
+    """So o nome e digitado; o apelido e o entity_id saem dele normalizados."""
     resultado = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     resultado = await hass.config_entries.flow.async_configure(
         resultado["flow_id"],
-        {"slug": "maria", "nome": "Maria Silva", "areas": "livre"},
+        {"nome": "Maria Silva", "areas": ["livre"]},
     )
     await hass.async_block_till_done()
 
     assert resultado["type"] == "create_entry"
-    assert hass.states.get("number.maria_agua_hoje") is not None
-    assert hass.states.get("datetime.maria_ultima_agua") is not None
-    assert hass.states.get("select.maria_estudo_area") is not None
-    assert hass.states.get("number.maria_silva_agua_hoje") is None
+    assert resultado["result"].title == "Maria Silva"
+    assert resultado["result"].data["slug"] == "maria_silva"
+    assert hass.states.get("number.maria_silva_agua_hoje") is not None
+    assert hass.states.get("datetime.maria_silva_ultima_agua") is not None
+    assert hass.states.get("select.maria_silva_estudo_area") is not None
+    assert hass.states.get("number.maria_agua_hoje") is None
 
 
-async def _tenta(hass: HomeAssistant, slug: str, nome: str):
+async def _tenta(hass: HomeAssistant, nome: str):
     resultado = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     return await hass.config_entries.flow.async_configure(
-        resultado["flow_id"], {"slug": slug, "nome": nome, "areas": "livre"}
+        resultado["flow_id"], {"nome": nome, "areas": ["livre"]}
     )
 
 
-async def test_slug_invalido_recusado(hass: HomeAssistant):
-    resultado = await _tenta(hass, "o'neil", "O'Neil")
-    assert resultado["type"] == "form"
-    assert "slug" in resultado["errors"]
+async def test_nome_com_acento_e_pontuacao_vira_apelido(hass: HomeAssistant):
+    resultado = await _tenta(hass, "Lilián!")
+    await hass.async_block_till_done()
+    assert resultado["type"] == "create_entry"
+    assert resultado["result"].title == "Lilián!"
+    assert resultado["result"].data["slug"] == "lilian"
+    assert hass.states.get("number.lilian_agua_hoje") is not None
+
+
+async def test_nome_repetido_aborta_com_aviso(hass: HomeAssistant):
+    await _tenta(hass, "Maria")
+    await hass.async_block_till_done()
+    resultado = await _tenta(hass, "maria")
+    assert resultado["type"] == "abort"
+    assert resultado["reason"] == "already_configured"
 
 
 async def test_nome_vazio_recusado(hass: HomeAssistant):
-    resultado = await _tenta(hass, "ok", "   ")
+    resultado = await _tenta(hass, "   ")
     assert resultado["type"] == "form"
     assert "nome" in resultado["errors"]
 

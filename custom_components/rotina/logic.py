@@ -1,6 +1,8 @@
 """Funcoes puras da rotina. Sem imports do Home Assistant: testaveis isoladas."""
 from __future__ import annotations
 
+import re
+import unicodedata
 from datetime import date, datetime, timedelta
 
 
@@ -48,6 +50,32 @@ def decidir_corrente(
     folgas = usadas + lacuna if (lacuna > 0 and lacuna <= (1 - usadas)) else usadas
     recorde_novo = max(recorde, corrente, nova)
     return nova, folgas, recorde_novo, quebrou
+
+
+def normalizar_areas(valor) -> list[str]:
+    """Temas de estudo (lista ou texto separado por virgula) -> chaves seguras.
+
+    O nome da area vira parte do entity_id (`number.<slug>_estudo_area_<area>_...`)
+    e do painel; espaco, acento, maiuscula ou pontuacao quebrariam os dois. Aqui
+    "Ingles, Programacao de jogos" ou ["Inglês", "Programação de jogos"] vira
+    ["ingles", "programacao_de_jogos"].
+    """
+    if isinstance(valor, (list, tuple, set)):
+        partes = [str(v) for v in valor]
+    else:
+        partes = str(valor or "").split(",")
+    vistas: list[str] = []
+    for parte in partes:
+        base = (
+            unicodedata.normalize("NFKD", parte)
+            .encode("ascii", "ignore")
+            .decode("ascii")
+            .lower()
+        )
+        area = re.sub(r"[^a-z0-9]+", "_", base).strip("_")[:40]
+        if area and area not in vistas:
+            vistas.append(area)
+    return vistas
 
 
 def areas_de_chaves(chaves) -> list[str]:

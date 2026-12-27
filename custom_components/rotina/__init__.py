@@ -111,6 +111,14 @@ async def _usuario_da_pessoa(hass: HomeAssistant, entry: ConfigEntry) -> str | N
         if usuario.name and usuario.name.strip().casefold() == alvo:
             return usuario.id
 
+    ativos = [
+        u
+        for u in usuarios
+        if not getattr(u, "system_generated", False) and getattr(u, "is_active", True)
+    ]
+    if len(ativos) == 1:
+        return ativos[0].id
+
     _LOGGER.info(
         "rotina: nenhum usuario do HA chamado '%s'; bloco visivel para todos",
         entry.data["nome"],

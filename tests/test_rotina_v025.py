@@ -102,9 +102,8 @@ async def test_fluxo_salva_desligado_e_nao_gera_automacao(hass: HomeAssistant):
     resultado = await hass.config_entries.flow.async_configure(
         resultado["flow_id"],
         {
-            "slug": "maria",
             "nome": "Maria",
-            "areas": "livre",
+            "areas": ["livre"],
             "notify": NOTIFY_DESLIGADO,
         },
     )
@@ -125,7 +124,7 @@ async def test_options_salva_desligado(hass: HomeAssistant):
     )
     resultado = await hass.config_entries.flow.async_configure(
         resultado["flow_id"],
-        {"slug": "maria", "nome": "Maria", "areas": "livre"},
+        {"nome": "Maria", "areas": ["livre"]},
     )
     await hass.async_block_till_done()
     entry = resultado["result"]
@@ -134,7 +133,7 @@ async def test_options_salva_desligado(hass: HomeAssistant):
     assert resultado["type"] == "form"
     resultado = await hass.config_entries.options.async_configure(
         resultado["flow_id"],
-        {"areas": "livre", "notify": NOTIFY_DESLIGADO},
+        {"areas": ["livre"], "notify": NOTIFY_DESLIGADO},
     )
     await hass.async_block_till_done()
     assert entry.options.get("notify") == NOTIFY_DESLIGADO

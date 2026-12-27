@@ -11,13 +11,15 @@ from custom_components.rotina.sensor import RotinaSensor
 from custom_components.rotina.services import _set_dt, _set_num
 
 
-async def _cria(hass: HomeAssistant, slug: str = "teste", areas: str = "livre,rust"):
+async def _cria(hass: HomeAssistant, nome: str = "Teste", areas="livre,rust"):
+    if isinstance(areas, str):
+        areas = [a.strip() for a in areas.split(",") if a.strip()]
     resultado = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     resultado = await hass.config_entries.flow.async_configure(
         resultado["flow_id"],
-        {"slug": slug, "nome": "Teste", "areas": areas},
+        {"nome": nome, "areas": list(areas)},
     )
     await hass.async_block_till_done()
     assert resultado["type"] == "create_entry"
